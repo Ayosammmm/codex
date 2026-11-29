@@ -20,7 +20,7 @@ import { descendantIds } from '@/components/entity/tree';
 import { MembersField } from './MembersField';
 import { RolesField } from './RolesField';
 import styles from './GroupForm.module.scss';
-import { useQuickCreateId } from '@/components/entity/useQuickCreate';
+import { parentValue, useQuickCreateId, useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 
 /**
@@ -30,6 +30,7 @@ import { useQuickCreateId } from '@/components/entity/useQuickCreate';
  */
 export function GroupForm({ universe, group, state, refs, errors, sound, modFields, collections, editors, dangerZone }) {
   const createPlace = useQuickCreateId('places', universe.id);
+  const createGroup = useQuickCreateProps('groups');
   const { form: f, update, images, setImage } = state;
   const toast = useToast();
   const isEdit = Boolean(group?.id);
@@ -87,7 +88,7 @@ export function GroupForm({ universe, group, state, refs, errors, sound, modFiel
               )}
             </Field>
             <Field label="Groupe parent" hint="Le groupe fera partie de celui-ci (ex. une filiale dans un clan).">
-              {(props) => <Select {...props} options={parentOptions} value={f.parentId} onChange={(parentId) => update({ parentId })} placeholder="Aucun" />}
+              {(props) => <Combobox {...props} options={parentOptions} value={parentValue(f.parentId)} onChange={(parentId) => update({ parentId: parentId == null ? '' : String(parentId) })} placeholder="Aucun" {...createGroup} />}
             </Field>
           </div>
         </FormSection>

@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/Switch';
 import { cx } from '@/components/ui/cx';
 import { CharacterAvatar } from './CharacterAvatar';
 import styles from './RelationsField.module.scss';
+import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 /**
  * Relations avec d'autres personnages : [{ key, characterId, relationType, category, lead, tone, evolving }].
@@ -15,6 +16,7 @@ import styles from './RelationsField.module.scss';
  * `selfName` : nom du personnage de la fiche, pour le choix des rôles.
  */
 export function RelationsField({ value, onChange, characterOptions, charactersById, selfId, selfName, errors = {}, newKey }) {
+  const createCharacter = useQuickCreateProps('characters');
   const updateRow = (key, patch) => onChange(value.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const removeRow = (key) => onChange(value.filter((r) => r.key !== key));
   const addRow = () =>
@@ -45,6 +47,7 @@ export function RelationsField({ value, onChange, characterOptions, charactersBy
                   onChange={(characterId) => updateRow(row.key, { characterId })}
                   placeholder="Choisir un personnage…"
                   aria-label={`Personnage lié ${i + 1}`}
+                  {...createCharacter}
                 />
               </div>
               <Button variant="danger-ghost" iconOnly icon={Trash2} aria-label={`Retirer la relation ${i + 1}`} onClick={() => removeRow(row.key)} />

@@ -18,6 +18,7 @@ import { useImagePreview } from '@/components/entity/useImagePreview';
 import { PlaceMapEditor } from './PlaceMapEditor';
 import { plural, universePath } from '@/utils/universe';
 import styles from './PlaceForm.module.scss';
+import { parentValue, useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 /**
  * Formulaire complet d'un lieu.
@@ -28,6 +29,10 @@ export function PlaceForm({ universe, place, state, refs, modules, errors, sound
   const { form: f, update, images, setImage } = state;
   const toast = useToast();
   const isEdit = Boolean(place?.id);
+  // Entités introuvables : créées depuis le champ (voir useQuickCreateProps)
+  const createPlace = useQuickCreateProps('places');
+  const createCharacter = useQuickCreateProps('characters');
+  const createGroup = useQuickCreateProps('groups');
   // Aperçu : bannière, sinon image de fond (comme dans l'archive)
   const banner = useImagePreview(place?.banner, images.banner);
   const background = useImagePreview(place?.background, images.background);
@@ -84,7 +89,7 @@ export function PlaceForm({ universe, place, state, refs, modules, errors, sound
               )}
             </Field>
             <Field label="Lieu parent" hint="Le lieu qui contient celui-ci (ex. une ville dans un royaume).">
-              {(props) => <Select {...props} options={parentOptions} value={f.parentId} onChange={(parentId) => update({ parentId })} placeholder="Aucun" />}
+              {(props) => <Combobox {...props} options={parentOptions} value={parentValue(f.parentId)} onChange={(parentId) => update({ parentId: parentId == null ? '' : String(parentId) })} placeholder="Aucun" {...createPlace} />}
             </Field>
           </div>
         </FormSection>
@@ -110,12 +115,12 @@ export function PlaceForm({ universe, place, state, refs, modules, errors, sound
         <FormSection id="liens" title="Habitants et contrôle" description="Les personnages qui en sont originaires et les groupes qui le contrôlent. Les sous-lieux sont contrôlés aussi.">
           <Field label="Originaires" hint="Aussi modifiable depuis la fiche de chaque personnage (« Lieux d’origine »).">
             {(props) => (
-              <Combobox {...props} multiple options={refs.characters} value={f.characterIds} onChange={(characterIds) => update({ characterIds })} placeholder="Ajouter un personnage…" />
+              <Combobox {...props} multiple options={refs.characters} value={f.characterIds} onChange={(characterIds) => update({ characterIds })} placeholder="Ajouter un personnage…" {...createCharacter} />
             )}
           </Field>
           {modules.groups && (
             <Field label="Contrôlé par">
-              {(props) => <Combobox {...props} multiple options={refs.groups} value={f.groupIds} onChange={(groupIds) => update({ groupIds })} placeholder="Ajouter un groupe…" />}
+              {(props) => <Combobox {...props} multiple options={refs.groups} value={f.groupIds} onChange={(groupIds) => update({ groupIds })} placeholder="Ajouter un groupe…" {...createGroup} />}
             </Field>
           )}
         </FormSection>

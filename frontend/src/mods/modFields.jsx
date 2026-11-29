@@ -16,6 +16,7 @@ import { plainText, universePath } from '@/utils/universe';
 import { BASE_ENTITIES, entityLabel, entityPath, entityThumb, resourceOf } from './entityRefs';
 import { useUniverseMods } from './modsContext';
 import styles from './Mods.module.scss';
+import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 /**
  * Champs déclarés par les mods (types : text, richtext, number, boolean, date, select, multiselect,
@@ -199,6 +200,9 @@ const BOOLEAN_OPTIONS = [
 function RefInput({ field, modId, value, onChange, ...props }) {
   const target = refTarget(field, modId);
   const candidates = useRefCandidates(target);
+  // Fiche introuvable : créée depuis le champ (fiche de base, ou du type du mod)
+  const isCustom = target.entityType === 'custom';
+  const create = useQuickCreateProps(isCustom ? 'customEntities' : resourceOf(target.entityType), isCustom ? { modId: target.modId, typeKey: target.typeKey } : null);
   const options = useMemo(
     () =>
       candidates
@@ -210,9 +214,9 @@ function RefInput({ field, modId, value, onChange, ...props }) {
   const toRefs = (list) => list.map((id) => ({ type: target.entityType, id }));
   const noun = target.entityType === 'custom' ? 'une fiche' : BASE_ENTITIES[target.entityType]?.label.toLowerCase();
   return field.multiple ? (
-    <Combobox {...props} multiple options={options} value={ids} onChange={(list) => onChange(toRefs(list))} placeholder={`Ajouter ${noun ? `: ${noun}` : ''}…`} />
+    <Combobox {...props} multiple options={options} value={ids} onChange={(list) => onChange(toRefs(list))} placeholder={`Ajouter ${noun ? `: ${noun}` : ''}…`} {...create} />
   ) : (
-    <Combobox {...props} options={options} value={ids[0] ?? null} onChange={(id) => onChange(id == null ? null : toRefs([id]))} placeholder="Choisir…" />
+    <Combobox {...props} options={options} value={ids[0] ?? null} onChange={(id) => onChange(id == null ? null : toRefs([id]))} placeholder="Choisir…" {...create} />
   );
 }
 

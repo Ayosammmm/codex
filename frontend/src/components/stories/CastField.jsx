@@ -6,6 +6,7 @@ import { Combobox } from '@/components/ui/Combobox';
 import { Select } from '@/components/ui/Select';
 import { CharacterAvatar } from '@/components/characters/CharacterAvatar';
 import styles from '@/components/groups/MembersField.module.scss';
+import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 const ROLE_OPTIONS = EPISODE_ROLES.map((r) => ({ value: r.value, label: r.label }));
 
@@ -17,11 +18,12 @@ export function CastField({ value, onChange, characterOptions, charactersById })
   const taken = new Set(value.map((m) => m.characterId));
   const available = characterOptions.filter((o) => !taken.has(o.value));
   const add = (characterId) => characterId && onChange([...value, { characterId, role: DEFAULT_EPISODE_ROLE }]);
+  const createCharacter = useQuickCreateProps('characters');
   const counts = EPISODE_ROLES.map((r) => ({ ...r, count: value.filter((m) => m.role === r.value).length })).filter((r) => r.count);
 
   return (
     <div className={styles.root}>
-      <Combobox options={available} value={null} onChange={add} placeholder="Ajouter un personnage…" aria-label="Ajouter un personnage à l’épisode" />
+      <Combobox options={available} value={null} onChange={add} placeholder="Ajouter un personnage…" aria-label="Ajouter un personnage à l’épisode" {...createCharacter} />
       {value.length === 0 ? (
         <p className={styles.empty}>Aucun personnage pour le moment.</p>
       ) : (

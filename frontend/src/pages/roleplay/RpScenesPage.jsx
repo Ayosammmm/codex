@@ -17,6 +17,7 @@ import { SceneCard } from '@/components/roleplay/SceneCard';
 import styles from '@/components/messages/Messages.module.scss';
 import { plural, universePath } from '@/utils/universe';
 import page from '../Page.module.scss';
+import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 /**
  * Toutes les scènes de roleplay de l'univers (/roleplay/scenes), cherchables, filtrables par lieu.
@@ -152,6 +153,7 @@ const KINDS = [
  * La scène est créée sans message : ils viennent ensuite du fil du lieu, ou sont écrits dans la scène (hors roleplay).
  */
 function NewSceneDialog({ placeOptions, defaultPlaceId, episodeOptions, pending, onClose, onCreate }) {
+  const createPlace = useQuickCreateProps('places');
   const [kind, setKind] = useState('roleplay');
   const [placeId, setPlaceId] = useState(defaultPlaceId);
   const [title, setTitle] = useState('');
@@ -188,7 +190,7 @@ function NewSceneDialog({ placeOptions, defaultPlaceId, episodeOptions, pending,
         {(props) => <Input {...props} value={title} autoFocus maxLength={255} onChange={(e) => setTitle(e.target.value)} placeholder="Ex. L’arrivée du Corsaire" />}
       </Field>
       <Field label="Lieu" required hint={kind === 'standalone' ? 'Où se déroule la scène (son fond et son ambiance).' : 'Le fil où se déroule la scène.'}>
-        {(props) => <Combobox {...props} options={placeOptions} value={placeId} onChange={setPlaceId} placeholder="Choisir un lieu…" emptyText="Aucun lieu" />}
+        {(props) => <Combobox {...props} options={placeOptions} value={placeId} onChange={setPlaceId} placeholder="Choisir un lieu…" emptyText="Aucun lieu" {...createPlace} />}
       </Field>
       <Field label="Résumé">
         {(props) => <Input {...props} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Facultatif" />}

@@ -14,6 +14,7 @@ import { EntityBanner } from '@/components/entity/EntityBanner';
 import form from '@/components/entity/EntityForm.module.scss';
 import { useImagePreview } from '@/components/entity/useImagePreview';
 import styles from './EventForm.module.scss';
+import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 const IMPORTANCE_OPTIONS = [{ value: '', label: 'Non précisée' }, ...IMPORTANCE];
 
@@ -25,6 +26,10 @@ export function EventForm({ event, state, refs, modules, errors, modFields, coll
   const { form: f, update, images, setImage } = state;
   const toast = useToast();
   const image = useImagePreview(event?.image, images.image);
+  // Entités introuvables : créées depuis le champ (voir useQuickCreateProps)
+  const createCharacter = useQuickCreateProps('characters');
+  const createPlace = useQuickCreateProps('places');
+  const createGroup = useQuickCreateProps('groups');
 
   const sections = [
     { id: 'identite', label: 'Identité' },
@@ -70,14 +75,14 @@ export function EventForm({ event, state, refs, modules, errors, modFields, coll
           description="Ceux qui étaient présents à ce moment précis : un personnage d’un épisode n’assiste pas forcément à tous ses événements."
         >
           <Field label="Personnages présents">
-            {(props) => <Combobox {...props} multiple options={refs.characters} value={f.characterIds} onChange={(characterIds) => update({ characterIds })} placeholder="Ajouter un personnage…" />}
+            {(props) => <Combobox {...props} multiple options={refs.characters} value={f.characterIds} onChange={(characterIds) => update({ characterIds })} placeholder="Ajouter un personnage…" {...createCharacter} />}
           </Field>
           <Field label="Lieux">
-            {(props) => <Combobox {...props} multiple options={refs.places} value={f.placeIds} onChange={(placeIds) => update({ placeIds })} placeholder="Ajouter un lieu…" />}
+            {(props) => <Combobox {...props} multiple options={refs.places} value={f.placeIds} onChange={(placeIds) => update({ placeIds })} placeholder="Ajouter un lieu…" {...createPlace} />}
           </Field>
           {modules.groups && (
             <Field label="Groupes impliqués">
-              {(props) => <Combobox {...props} multiple options={refs.groups} value={f.groupIds} onChange={(groupIds) => update({ groupIds })} placeholder="Ajouter un groupe…" />}
+              {(props) => <Combobox {...props} multiple options={refs.groups} value={f.groupIds} onChange={(groupIds) => update({ groupIds })} placeholder="Ajouter un groupe…" {...createGroup} />}
             </Field>
           )}
         </FormSection>

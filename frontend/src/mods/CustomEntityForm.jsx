@@ -16,6 +16,8 @@ import { useImagePreview } from '@/components/entity/useImagePreview';
 import specieForm from '@/components/species/SpecieForm.module.scss';
 import { FieldsGrid } from './modFields';
 import { typeNoun } from './nouns';
+import { parentValue, useQuickCreateProps } from '@/components/entity/useQuickCreate';
+import { Combobox } from '@/components/ui/Combobox';
 
 /**
  * Formulaire d'une entité de mod : identité (illustration, nom, parent), champs du type, présentation,
@@ -27,6 +29,8 @@ export function CustomEntityForm({ type, entity, state, siblings, errors, collec
   const isEdit = Boolean(entity?.id);
   const image = useImagePreview(entity?.image, images.image);
   const noun = typeNoun(type);
+  // Parent introuvable : créé depuis le champ, du même type (voir useQuickCreateProps)
+  const createParent = useQuickCreateProps('customEntities', { modId: type.modId, typeKey: type.key });
 
   // Ni l'entité elle-même ni ses descendantes ne peuvent devenir sa parente
   const entityId = entity?.id;
@@ -69,7 +73,7 @@ export function CustomEntityForm({ type, entity, state, siblings, errors, collec
               </Field>
               {type.hierarchy && (
                 <Field label={`${type.label} parent${type.feminine ? 'e' : ''}`} hint="Pour ranger les fiches en arborescence.">
-                  {(props) => <Select {...props} options={parentOptions} value={f.parentId} onChange={(parentId) => update({ parentId })} placeholder="Aucun" />}
+                  {(props) => <Combobox {...props} options={parentOptions} value={parentValue(f.parentId)} onChange={(parentId) => update({ parentId: parentId == null ? '' : String(parentId) })} placeholder="Aucun" {...createParent} />}
                 </Field>
               )}
             </div>

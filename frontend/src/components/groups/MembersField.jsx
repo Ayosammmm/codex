@@ -9,6 +9,7 @@ import { CharacterAvatar } from '@/components/characters/CharacterAvatar';
 import { universePath } from '@/utils/universe';
 import { newMemberKey } from './useGroupForm';
 import styles from './MembersField.module.scss';
+import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 /**
  * Membres d'un groupe : [{ key, characterId, role }] ; `roles` : rôles du groupe (formulaire).
@@ -23,6 +24,7 @@ export function MembersField({ universe, value, onChange, roles, characterOption
   const sortedRoles = [...roles].sort((a, b) => rank(a.key) - rank(b.key));
   const roleOptions = sortedRoles.map((r) => ({ value: r.key, label: r.name.trim() || 'Rôle sans nom' }));
 
+  const createCharacter = useQuickCreateProps('characters');
   const add = (characterId) => characterId && onChange([...value, { key: newMemberKey(), characterId, role: fallbackRole(roles) }]);
   const updateRow = (key, patch) => onChange(value.map((m) => (m.key === key ? { ...m, ...patch } : m)));
   const removeRow = (key) => onChange(value.filter((m) => m.key !== key));
@@ -37,6 +39,7 @@ export function MembersField({ universe, value, onChange, roles, characterOption
         onChange={add}
         placeholder="Ajouter un personnage…"
         aria-label="Ajouter un membre"
+        {...createCharacter}
       />
 
       {value.length === 0 ? (

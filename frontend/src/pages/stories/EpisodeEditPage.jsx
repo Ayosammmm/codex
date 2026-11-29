@@ -26,6 +26,7 @@ import { EpisodeLoader } from './EpisodeLoader';
 import { useNarrativeReferences } from './useNarrativeReferences';
 import { usePermissions } from '@/auth/auth';
 import { Forbidden } from '@/auth/RequireAuth';
+import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 /** Création (/histoires/:storyId/episodes/nouveau) et édition (…/episodes/:episodeId/modifier) d'un épisode. */
 export default function EpisodeEditPage() {
@@ -53,6 +54,9 @@ function EpisodeEditor({ universe, story, episode }) {
   const toast = useToast();
   const state = useEpisodeForm(episode);
   const { form: f, update } = state;
+  // Lieux et événements introuvables : créés depuis le champ (voir useQuickCreateProps)
+  const createPlace = useQuickCreateProps('places');
+  const createEvent = useQuickCreateProps('events');
   const { options, characters, modules } = useNarrativeReferences(universe);
   const save = useSaveEntity('episodes');
   const remove = useDeleteEntity('episodes');
@@ -164,7 +168,7 @@ function EpisodeEditor({ universe, story, episode }) {
 
             <FormSection id="lieux" title={modules.events ? 'Lieux et événements' : 'Lieux'} description="Où se déroule l’épisode, et les moments clés qu’il contient.">
               <Field label="Lieux concernés">
-                {(props) => <Combobox {...props} multiple options={options.places} value={f.placeIds} onChange={(placeIds) => update({ placeIds })} placeholder="Ajouter un lieu…" />}
+                {(props) => <Combobox {...props} multiple options={options.places} value={f.placeIds} onChange={(placeIds) => update({ placeIds })} placeholder="Ajouter un lieu…" {...createPlace} />}
               </Field>
               {modules.events && (
                 <Field
@@ -178,7 +182,7 @@ function EpisodeEditor({ universe, story, episode }) {
                     </>
                   }
                 >
-                  {(props) => <Combobox {...props} multiple options={options.events} value={f.eventIds} onChange={(eventIds) => update({ eventIds })} placeholder="Ajouter un événement…" />}
+                  {(props) => <Combobox {...props} multiple options={options.events} value={f.eventIds} onChange={(eventIds) => update({ eventIds })} placeholder="Ajouter un événement…" {...createEvent} />}
                 </Field>
               )}
             </FormSection>

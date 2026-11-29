@@ -16,6 +16,7 @@ import { descendantIds } from '@/components/entity/tree';
 import { useImagePreview } from '@/components/entity/useImagePreview';
 import { plural } from '@/utils/universe';
 import styles from './SpecieForm.module.scss';
+import { parentValue, useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
 /**
  * Formulaire complet d'une espèce.
@@ -26,6 +27,9 @@ export function SpecieForm({ specie, state, refs, errors, modFields, collections
   const { form: f, update, images, setImage } = state;
   const toast = useToast();
   const isEdit = Boolean(specie?.id);
+  // Entités introuvables : créées depuis le champ (voir useQuickCreateProps)
+  const createSpecie = useQuickCreateProps('species');
+  const createCharacter = useQuickCreateProps('characters');
   const image = useImagePreview(specie?.image, images.image);
 
   // Ni l'espèce elle-même ni ses sous-espèces ne peuvent devenir sa parente
@@ -66,7 +70,7 @@ export function SpecieForm({ specie, state, refs, errors, modFields, collections
                 {(props) => <Input {...props} value={f.name} onChange={(e) => update({ name: e.target.value })} maxLength={255} placeholder="Ex. Elfes des bois" />}
               </Field>
               <Field label="Espèce parente" hint="Pour une sous-espèce, une race ou une variante (ex. Elfes noirs → Elfes).">
-                {(props) => <Select {...props} options={parentOptions} value={f.parentId} onChange={(parentId) => update({ parentId })} placeholder="Aucune" />}
+                {(props) => <Combobox {...props} options={parentOptions} value={parentValue(f.parentId)} onChange={(parentId) => update({ parentId: parentId == null ? '' : String(parentId) })} placeholder="Aucune" {...createSpecie} />}
               </Field>
             </div>
           </div>
@@ -81,7 +85,7 @@ export function SpecieForm({ specie, state, refs, errors, modFields, collections
         <FormSection id="personnages" title="Personnages" description="Les personnages de cette espèce.">
           <Field label="Représentants" hint="Aussi modifiable depuis la fiche de chaque personnage (« Espèces »).">
             {(props) => (
-              <Combobox {...props} multiple options={refs.characters} value={f.characterIds} onChange={(characterIds) => update({ characterIds })} placeholder="Ajouter un personnage…" />
+              <Combobox {...props} multiple options={refs.characters} value={f.characterIds} onChange={(characterIds) => update({ characterIds })} placeholder="Ajouter un personnage…" {...createCharacter} />
             )}
           </Field>
         </FormSection>
