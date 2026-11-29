@@ -58,6 +58,9 @@ const MEDIA_EXTENSIONS = new Set([...IMAGE_EXTENSIONS, ...require('../middleware
 // files    : colonnes contenant un chemin d'image
 // users    : colonnes contenant un id de compte (vidées à l'import si le compte n'existe pas sur ce serveur)
 // keepTimestamps : dates de création / modification conservées (messages)
+// readingOrder : messages recréés dans leur ordre de lecture, COALESCE(sortKey, id), sans sortKey. La clé d'ordre d'un
+//   message inséré entre deux autres (ex. 177.5) se réfère aux anciens ids : recopiée telle quelle, elle placerait le
+//   message ailleurs une fois les ids renumérotés. Les nouveaux ids, croissants, suivent l'ordre de lecture d'origine.
 // jsonRefs : colonnes JSON pouvant contenir des références { type, id } vers des entités (données des mods)
 const ENTITY_TABLES = [
   { key: 'genders', model: Gender },
@@ -84,7 +87,7 @@ const ENTITY_TABLES = [
   { key: 'events', model: Event, files: ['image', 'background'] },
   { key: 'customEntities', model: CustomEntity, selfRef: 'parentId', files: ['image', 'background'], jsonRefs: ['data'], keepTimestamps: true },
   { key: 'rpScenes', model: RpScene, refs: { placeId: 'places' }, users: ['createdBy'], keepTimestamps: true },
-  { key: 'rpMessages', model: RpMessage, refs: { placeId: 'places', sceneId: 'rpScenes', episodeId: 'episodes' }, users: ['userId'], keepTimestamps: true, files: ['imagePath', 'soundPath'] },
+  { key: 'rpMessages', model: RpMessage, refs: { placeId: 'places', sceneId: 'rpScenes', episodeId: 'episodes' }, users: ['userId'], keepTimestamps: true, readingOrder: true, files: ['imagePath', 'soundPath'] },
   { key: 'modRecords', model: ModRecord, users: ['createdBy'], keepTimestamps: true, jsonRefs: ['data'] },
 ];
 
@@ -328,13 +331,16 @@ const importUniverse = async (data, { readFile, name, transaction: outerTransact
     const userIds = new Set((await User.findAll({ attributes: ['id'], raw: true, transaction })).map((u) => u.id));
 
     const withJsonRefs = [];
-    for (const { key, model, refs = {}, selfRef, files = [], users = [], keepTimestamps, jsonRefs = [] } of ENTITY_TABLES) {
+    for (const { key, model, refs = {}, selfRef, files = [], users = [], keepTimestamps, readingOrder, jsonRefs = [] } of ENTITY_TABLES) {
       const map = new Map();
       idMaps[key] = map;
       const pendingParents = [];
 
-      for (const row of data.entities[key] || []) {
+      const readingKey = (row) => row.sortKey ?? row.id;
+      const rows = readingOrder ? [...(data.entities[key] || [])].sort((a, b) => readingKey(a) - readingKey(b) || a.id - b.id) : data.entities[key] || [];
+      for (const row of rows) {
         const values = withoutKeys(row, ['id', 'universe_id', ...(keepTimestamps ? [] : ['createdAt', 'updatedAt'])]);
+        if (readingOrder) values.sortKey = null;
         for (const column of users) if (!userIds.has(values[column])) values[column] = null;
         for (const [column, refKey] of Object.entries(refs)) {
           values[column] = values[column] == null ? null : idMaps[refKey].get(values[column]) ?? null;
