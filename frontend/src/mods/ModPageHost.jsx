@@ -63,7 +63,12 @@ export function ModPageHost({ universe, modPage }) {
     const readTheme = () => {
       const style = getComputedStyle(wrapRef.current || document.documentElement);
       const vars = Object.fromEntries(THEME_VARS.map((name) => [name, style.getPropertyValue(name).trim()]).filter(([, v]) => v));
-      return { key: live.current.themeKey, mode: document.documentElement.dataset.mode || 'light', vars };
+      // Mode réellement appliqué ici (color-scheme calculé), pas seulement le mode choisi : certains thèmes
+      // (ex. Terminal) sont toujours sombres. Si la page du mod déclarait un autre color-scheme que son iframe,
+      // le navigateur peindrait un fond opaque (blanc) derrière elle au lieu du fond de l'univers.
+      const scheme = style.colorScheme || '';
+      const mode = scheme.includes('dark') ? 'dark' : scheme.includes('light') ? 'light' : document.documentElement.dataset.mode || 'light';
+      return { key: live.current.themeKey, mode, vars };
     };
 
     const context = () => {
