@@ -32,7 +32,8 @@ const detailIncludes = [
     model: Group,
     as: "children",
     attributes: SUBGROUP_ATTRIBUTES,
-    include: [{ model: Character, as: "characters", attributes: ["id"], through: { attributes: [] } }],
+    // Effectif des sous-groupes (organigramme) : sans les anciens membres
+    include: [{ model: Character, as: "characters", attributes: ["id"], through: { attributes: ["former"] } }],
   },
   { model: Character, as: "characters", attributes: MEMBER_ATTRIBUTES, through: { attributes: ["role", "former"] } },
   { model: Place, as: "controlledPlaces", attributes: ["id", "name"] },

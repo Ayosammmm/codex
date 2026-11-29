@@ -1,21 +1,36 @@
 @use '@/styles/mixins' as *;
 
 .page {
-  max-width: 64rem;
+  max-width: 80rem;
 }
 
-.intro {
-  max-width: 48rem;
-  margin-bottom: space(6);
-  font-size: 0.875rem;
-  color: var(--fg-muted);
+.title {
+  display: inline-flex;
+  align-items: center;
+  gap: space(2);
+}
+
+// Aide (infobulle) à côté du titre : comment les dynamiques sont repérées
+.help {
+  display: inline-flex;
+  color: var(--fg-subtle);
+  cursor: help;
+
+  svg {
+    width: 1.125rem;
+    height: 1.125rem;
+  }
+
+  &:hover {
+    color: var(--fg-muted);
+  }
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
   gap: space(2);
-  margin-bottom: space(5);
+  margin: space(2) 0 space(5);
 }
 
 .filter {
@@ -52,7 +67,12 @@
   display: grid;
   gap: space(3);
 
-  @include up(lg) {
+  // Cartes des relations côte à côte : 2, puis 3 colonnes
+  @include up(md) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @include up(xl) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

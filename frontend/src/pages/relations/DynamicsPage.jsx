@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router';
-import { CircleAlert, HeartHandshake } from '@/components/ui/icons';
+import { CircleAlert, CircleHelp, HeartHandshake } from '@/components/ui/icons';
+import { Tooltip } from '@/components/ui/Tooltip';
 import { useEntityList } from '@/api/queries';
 import { getModulesState, isModuleEnabled } from '@/config/modules';
 import { Button } from '@/components/ui/Button';
@@ -11,27 +12,32 @@ import { DYNAMIC_TYPES, buildRelationGraph, detectDynamics } from '@/utils/dynam
 import { plural, universePath } from '@/utils/universe';
 import list from '../ListPage.module.scss';
 import styles from './DynamicsPage.module.scss';
+import { useCharacterPositions } from '@/api/roleplay';
 
 /**
  * Dynamiques de groupe repérées dans les relations de l'univers : triangles amoureux,
- * bandes et trios soudés, équilibres instables, ennemis communs, conflits, groupes divisés.
+ * bandes et trios soudés, amis des deux camps, ennemis communs, conflits, conflits dans un groupe.
  */
 export default function DynamicsPage() {
   const { universe } = useOutletContext();
   const groupsOn = isModuleEnabled(getModulesState(universe), 'groups');
+  const roleplayOn = isModuleEnabled(getModulesState(universe), 'roleplay');
   const characters = useEntityList('characters', universe.id);
   const groups = useEntityList('groups', universe.id, { enabled: groupsOn });
+  // Réunions explosives : où se trouvent les personnages (module Roleplay)
+  const positions = useCharacterPositions(universe.id, { enabled: roleplayOn });
+  const places = useEntityList('places', universe.id, { enabled: roleplayOn });
   const [type, setType] = useState('');
 
   const { dynamics, byId, relationCount } = useMemo(() => {
     const chars = characters.data || [];
     const graph = buildRelationGraph(chars);
     return {
-      dynamics: detectDynamics(chars, groupsOn ? groups.data || [] : []),
+      dynamics: detectDynamics(chars, groupsOn ? groups.data || [] : [], roleplayOn ? { positions, places: places.data || [] } : {}),
       byId: new Map(chars.map((c) => [c.id, c])),
       relationCount: [...graph.values()].reduce((n, m) => n + m.size, 0) / 2,
     };
-  }, [characters.data, groups.data, groupsOn]);
+  }, [characters.data, groups.data, groupsOn, roleplayOn, positions, places.data]);
 
   const counts = Object.fromEntries(DYNAMIC_TYPES.map((t) => [t.key, dynamics.filter((d) => d.type === t.key).length]));
   const shown = type ? dynamics.filter((d) => d.type === type) : dynamics;
@@ -40,17 +46,27 @@ export default function DynamicsPage() {
     <main className={`${list.main} ${styles.page}`}>
       <header className={list.header}>
         <div>
-          <h1 className={list.title}>Dynamiques</h1>
+          <h1 className={cx(list.title, styles.title)}>
+            Dynamiques
+            <Tooltip
+              wide
+              focusable
+              className={styles.help}
+              content={
+                <>
+                  Déduites des relations entre personnages : le <strong>ton</strong> de chaque relation (ou, à défaut, son archétype) dit si le lien est
+                  positif ou négatif. Trois personnages forment un trio stable quand leurs liens s’accordent, instable quand un lien contredit les deux autres.
+                </>
+              }
+            >
+              <CircleHelp aria-label="Comment les dynamiques sont repérées" />
+            </Tooltip>
+          </h1>
           <p className={list.count}>
             {characters.data ? `${plural(dynamics.length, 'dynamique')} repérée${dynamics.length > 1 ? 's' : ''} dans ${plural(relationCount, 'relation')}` : '…'}
           </p>
         </div>
       </header>
-
-      <p className={styles.intro}>
-        Les dynamiques sont déduites des relations entre personnages : le <strong>ton</strong> de chaque relation (ou, à défaut, son archétype) indique si le lien
-        est positif ou négatif. Trois personnages forment un trio stable quand leurs liens s’accordent, et instable quand un lien contredit les deux autres.
-      </p>
 
       {characters.isPending ? (
         <Spinner label="Analyse des relations…" />
@@ -78,17 +94,17 @@ export default function DynamicsPage() {
               Toutes <span>{dynamics.length}</span>
             </button>
             {DYNAMIC_TYPES.filter((t) => counts[t.key]).map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className={cx(styles.filter, type === t.key && styles.filterActive)}
-                style={{ '--dynamic': t.color }}
-                onClick={() => setType(type === t.key ? '' : t.key)}
-                aria-pressed={type === t.key}
-                title={t.description}
-              >
-                {t.label} <span>{counts[t.key]}</span>
-              </button>
+              <Tooltip key={t.key} wide content={t.description}>
+                <button
+                  type="button"
+                  className={cx(styles.filter, type === t.key && styles.filterActive)}
+                  style={{ '--dynamic': t.color }}
+                  onClick={() => setType(type === t.key ? '' : t.key)}
+                  aria-pressed={type === t.key}
+                >
+                  {t.label} <span>{counts[t.key]}</span>
+                </button>
+              </Tooltip>
             ))}
           </div>
           <ul className={styles.list}>

@@ -12,9 +12,9 @@ const MARGIN = 8; // marge minimale avec les bords de la fenêtre
  * - `content`   : contenu de l'infobulle (rien → pas d'infobulle)
  * - `focusable` : rend l'élément atteignable au clavier (à éviter dans un lien ou un bouton)
  * - `wide`      : infobulle plus large (textes longs)
- * - `as`        : balise de l'élément déclencheur (span par défaut)
+ * - `as`        : balise de l'élément déclencheur (span par défaut) ; `style` : style de cet élément
  */
-export function Tooltip({ content, children, className, focusable = false, wide = false, as: Tag = 'span' }) {
+export function Tooltip({ content, children, className, style, focusable = false, wide = false, as: Tag = 'span' }) {
   const id = useId();
   const triggerRef = useRef(null);
   const tipRef = useRef(null);
@@ -57,6 +57,7 @@ export function Tooltip({ content, children, className, focusable = false, wide 
     <Tag
       ref={triggerRef}
       className={cx(styles.trigger, className)}
+      style={style}
       tabIndex={focusable ? 0 : undefined}
       aria-describedby={id}
       onPointerEnter={show}

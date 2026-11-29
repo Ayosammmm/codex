@@ -14,6 +14,7 @@ import { universePath } from '@/utils/universe';
 import page from '../Page.module.scss';
 import { CharacterLoader } from './CharacterLoader';
 import { usePermissions } from '@/auth/auth';
+import { useCharacterPositions } from '@/api/roleplay';
 
 /** Fiche d'un personnage (/personnages/:characterId), en lecture seule. */
 export default function CharacterPage() {
@@ -44,11 +45,16 @@ function CharacterView({ universe, character: base }) {
   const groupsOn = modules.groups;
   const allCharacters = useEntityList('characters', universe.id, { enabled: relationsOn }).data;
   const groups = useEntityList('groups', universe.id, { enabled: relationsOn && groupsOn }).data;
+  // Réunions explosives : où se trouvent les personnages (module Roleplay)
+  const positions = useCharacterPositions(universe.id, { enabled: relationsOn && modules.roleplay });
+  const places = useEntityList('places', universe.id, { enabled: relationsOn && modules.roleplay }).data;
   // (calcul mémorisé automatiquement par le React Compiler)
   const dynamics =
     relationsOn && allCharacters
       ? {
-          list: detectDynamics(allCharacters, groupsOn ? groups || [] : []).filter((d) => d.members.includes(character.id)),
+          list: detectDynamics(allCharacters, groupsOn ? groups || [] : [], modules.roleplay ? { positions, places: places || [] } : {}).filter((d) =>
+            d.members.includes(character.id),
+          ),
           byId: new Map(allCharacters.map((c) => [c.id, c])),
         }
       : null;

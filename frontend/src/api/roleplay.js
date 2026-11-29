@@ -51,21 +51,23 @@ export const useRoleplayOverview = (universeId, { enabled = true } = {}) =>
  * `enabled` est faux. Rafraîchi après chaque message (clé « roleplay », voir applyRoleplayEvent).
  */
 const EMPTY_POSITIONS = { byCharacter: new Map(), byPlace: new Map() };
+// Hors du hook : une fonction stable, pour que le résultat ne soit recalculé que si les données changent
+const indexPositions = (rows) => {
+  const byCharacter = new Map();
+  const byPlace = new Map();
+  for (const r of rows) {
+    byCharacter.set(r.characterId, { placeId: r.placeId, since: r.since });
+    if (!byPlace.has(r.placeId)) byPlace.set(r.placeId, []);
+    byPlace.get(r.placeId).push({ characterId: r.characterId, since: r.since });
+  }
+  return { byCharacter, byPlace };
+};
 export const useCharacterPositions = (universeId, { enabled = true } = {}) => {
   const { data } = useQuery({
     queryKey: roleplayKeys.positions(universeId),
     queryFn: () => roleplayApi.positions(universeId),
     enabled: enabled && Boolean(universeId),
-    select: (rows) => {
-      const byCharacter = new Map();
-      const byPlace = new Map();
-      for (const r of rows) {
-        byCharacter.set(r.characterId, { placeId: r.placeId, since: r.since });
-        if (!byPlace.has(r.placeId)) byPlace.set(r.placeId, []);
-        byPlace.get(r.placeId).push({ characterId: r.characterId, since: r.since });
-      }
-      return { byCharacter, byPlace };
-    },
+    select: indexPositions,
   });
   return enabled && data ? data : EMPTY_POSITIONS;
 };

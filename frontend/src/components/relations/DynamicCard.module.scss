@@ -1,105 +1,182 @@
 @use '@/styles/mixins' as *;
 
+// Carte d'une dynamique : titre (type), puis carte des relations (personnages reliés par des fils)
 .card {
   @include card(var(--r));
   display: flex;
   flex-direction: column;
-  gap: space(2.5);
-  padding: space(4);
-  border-left: 4px solid var(--dynamic);
+  gap: space(2);
+  padding: space(3) space(4) space(4);
+  border-top: 3px solid var(--dynamic);
 }
 
 .compact {
-  gap: space(1);
-  padding: space(3) space(4);
+  padding: space(2.5) space(3) space(3);
 }
 
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: space(2);
+}
+
+// Type de dynamique : résumé et explication en infobulle
 .type {
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: color-mix(in oklab, var(--dynamic) 75%, var(--fg));
+  text-decoration: underline dotted color-mix(in oklab, var(--dynamic) 50%, transparent);
+  text-underline-offset: 3px;
+  cursor: help;
 }
 
-.sentence {
-  font-size: 0.9375rem;
+.group {
+  @include truncate;
+  font-size: 0.75rem;
+  color: var(--fg-muted);
 }
 
-.compact .sentence {
-  font-size: 0.875rem;
-}
-
-.members {
+// Contenu des infobulles : ligne en gras, puis détail (sans le style du titre de la carte, dont elles héritent)
+.tip {
   display: flex;
-  flex-wrap: wrap;
-  gap: space(2);
-}
-
-.member {
-  display: inline-flex;
-  align-items: center;
-  gap: space(1.5);
-  padding: space(1) space(3) space(1) space(1);
-  border: var(--border-w, 1px) solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
+  flex-direction: column;
+  gap: 2px;
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: inherit; // couleurs de l'infobulle
 
-  &:hover {
-    background: var(--surface-2);
+  span {
+    opacity: 0.8;
   }
 }
 
-// Personnage au centre de la dynamique (pivot)
-.focus {
-  border-color: var(--dynamic);
-  background: color-mix(in oklab, var(--dynamic) 10%, var(--surface));
+// --- Carte des relations -------------------------------------------------------
+.map {
+  position: relative;
+  height: 12rem;
+  margin: space(1) space(4) space(3);
+}
+
+.compact .map {
+  height: 8rem;
+  margin: 0 space(3) space(1);
+}
+
+.wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+
+  line {
+    stroke-width: 2;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.wire-positive {
+  stroke: #22c55e;
+}
+
+.wire-negative {
+  stroke: #ef4444;
+  stroke-dasharray: 6 4;
+}
+
+.wire-neutral {
+  stroke: var(--border-strong);
+  stroke-dasharray: 2 4;
+}
+
+// Point au milieu d'un fil : bordure à la couleur de l'archétype, signe du lien
+.knot {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--category, var(--border-strong));
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+  transform: translate(-50%, -50%);
+  cursor: help;
+  transition: transform 0.15s;
+
+  &:hover {
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+}
+
+.knot-positive {
+  color: #16a34a;
+}
+
+.knot-negative {
+  color: #dc2626;
+}
+
+.knot-neutral {
+  color: var(--fg-muted);
+}
+
+// Personnage : avatar et prénom, centrés sur sa position
+.node {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  max-width: 6rem;
+  transform: translate(-50%, -50%);
+
+  &:hover .avatar {
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--dynamic) 45%, transparent);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
 }
 
 .avatar {
-  width: 1.75rem;
-  height: 1.75rem;
-  font-size: 0.625rem;
-}
-
-.links {
-  display: flex;
-  flex-direction: column;
-  gap: space(1);
-  padding-top: space(2);
-  border-top: var(--border-w, 1px) solid var(--border);
+  width: 2.75rem;
+  height: 2.75rem;
   font-size: 0.8125rem;
+  box-shadow: 0 0 0 2px var(--surface);
+  transition: box-shadow 0.15s;
 }
 
-.link {
-  display: flex;
-  flex-wrap: wrap;
-  gap: space(1) space(3);
-
-  &::before {
-    content: '';
-    align-self: center;
-    width: 0.5rem;
-    height: 0.5rem;
-    border-radius: 50%;
-    background: #94a3b8;
-  }
-
-  &[data-sign='positive']::before {
-    background: #22c55e;
-  }
-
-  &[data-sign='negative']::before {
-    background: #dc2626;
-  }
+.compact .avatar {
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 0.75rem;
 }
 
-.pair {
+// Pivot de la dynamique (celui autour duquel elle tourne) : anneau à sa couleur
+.focus .avatar {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--dynamic);
+}
+
+.name {
+  @include truncate;
+  max-width: 100%;
+  padding: 0 space(1.5);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--surface) 85%, transparent);
+  font-size: 0.75rem;
   font-weight: 500;
-}
-
-.nature {
-  color: var(--fg-muted);
 }
