@@ -8,6 +8,8 @@ const { uploadAttachments } = roleplay;
 // Roleplay écrit. Écriture : éditeurs et admins (middlewares/authorize.js), droits fins dans le contrôleur.
 // Modifier / supprimer un message : routes communes /api/messages/:id (routes/messagesRoutes.js).
 router.get("/overview", roleplay.overview);
+// Lieu actuel de chaque personnage (dernier message dans un fil)
+router.get("/positions", roleplay.positions);
 router.get("/sounds", roleplay.sceneSounds);
 router.get("/places/:placeId/messages", roleplay.listMessages);
 router.post("/places/:placeId/messages", uploadAttachments, roleplay.createMessages);

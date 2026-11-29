@@ -16,6 +16,7 @@ import { formatRpDate } from '@/components/messages/markup';
 import styles from '@/components/messages/Messages.module.scss';
 import { plural, universePath } from '@/utils/universe';
 import page from '../Page.module.scss';
+import { characterName } from '@/config/characters';
 
 // Filtre des fils (?fils=) : tous les lieux, ceux qui ont des messages, ceux qui n'en ont pas
 const THREAD_FILTERS = ['tous', 'actifs', 'vides'];
@@ -101,10 +102,12 @@ export default function RoleplayPage() {
                     {filter === 'actifs' && !q ? 'Aucun fil n’a encore de message : ouvrez un lieu pour lancer le premier roleplay.' : 'Aucun lieu ne correspond.'}
                   </p>
                 ) : (
-                  // Mêmes cartes que la galerie des lieux ; en pied, les personnages du fil (les plus récents d'abord)
+                  // Mêmes cartes que la galerie des lieux ; en pied, les personnages présents : ceux dont le dernier
+                  // message est dans ce fil (les plus récemment arrivés d'abord)
                   <ul className={cards.gallery}>
                     {shown.map((t) => {
-                      const speakers = (t.characterIds || []).map((id) => charactersById.get(id)).filter(Boolean);
+                      const present = (t.presentIds || []).map((id) => charactersById.get(id)).filter(Boolean);
+                      const presentLabel = present.length ? `Présents : ${present.map(characterName).join(', ')}` : 'Personne ici pour le moment';
                       return (
                         <li key={t.place.id}>
                           <Link to={universePath(universe, `roleplay/lieux/${t.place.id}`)} className={cards.card} style={entityColorVars(t.place.colors)}>
@@ -121,7 +124,16 @@ export default function RoleplayPage() {
                               </span>
                             </span>
                             <span className={cards.footer}>
-                              <AvatarStack members={speakers.slice(0, 4)} total={speakers.length} />
+                              <span className={styles.present} title={presentLabel}>
+                                {present.length > 0 ? (
+                                  <>
+                                    <AvatarStack members={present.slice(0, 4)} total={present.length} />
+                                    <span className="sr-only">{presentLabel}</span>
+                                  </>
+                                ) : (
+                                  t.count > 0 && <span className={styles.meta}>Personne ici</span>
+                                )}
+                              </span>
                               <span className={styles.meta}>
                                 {t.unread > 0 && (
                                   <span className={styles.unreadDot} title={`${plural(t.unread, 'message non lu', 'messages non lus')}`}>

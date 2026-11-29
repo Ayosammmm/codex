@@ -110,6 +110,33 @@
   color: #fff;
 }
 
+// Personnages présents (module Roleplay) : avatars qui se chevauchent sous le nom du repère
+.pinPeople {
+  display: flex;
+  align-items: center;
+  padding: 1px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.65);
+}
+
+.pinAvatar {
+  width: 1.25rem;
+  height: 1.25rem;
+  font-size: 0.5rem;
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.65);
+
+  & + & {
+    margin-left: -0.35rem;
+  }
+}
+
+.pinMore {
+  padding: 0 space(1) 0 space(0.5);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #fff;
+}
+
 // --- Commandes de zoom ---
 .controls {
   position: absolute;

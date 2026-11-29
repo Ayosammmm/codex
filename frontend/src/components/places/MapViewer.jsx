@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Layers, Minus, Plus, RotateCcw } from '@/components/ui/icons';
 import { cx } from '@/components/ui/cx';
 import styles from './MapViewer.module.scss';
+import { CharacterAvatar } from '@/components/characters/CharacterAvatar';
+import { characterName } from '@/config/characters';
+
+// Personnages présents affichés sous un repère (au-delà : « +N »)
+const MAX_PIN_AVATARS = 3;
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 8;
@@ -17,7 +22,7 @@ function zoomView(v, factor, px, py) {
 
 /**
  * Carte d'un lieu (image) avec ses repères ; zoom (molette, boutons) et déplacement (glisser).
- * - pins : [{ id, name, x, y (en %), color?, hasMap? }]
+ * - pins : [{ id, name, x, y (en %), color?, hasMap?, characters? }] — `characters` : personnages présents (avatars sous le repère)
  * - onPinClick(pin) : clic sur un repère (consultation)
  * - editable : `onPlace(x, y)` au clic sur la carte (si `placing`), repères déplaçables (`onMove(id, x, y)`)
  */
@@ -123,12 +128,20 @@ export function MapViewer({ src, pins = [], onPinClick, editable = false, placin
                   e.stopPropagation();
                   if (!editable) onPinClick?.(pin);
                 }}
-                title={pin.hasMap && !editable ? `${pin.name} — ouvrir sa carte` : pin.name}
+                title={[pin.hasMap && !editable ? `${pin.name} — ouvrir sa carte` : pin.name, pin.characters?.length && `Présents : ${pin.characters.map(characterName).join(', ')}`].filter(Boolean).join('\n')}
               >
                 <span className={styles.pinDot} aria-hidden>
                   {pin.hasMap && <Layers />}
                 </span>
                 <span className={styles.pinLabel}>{pin.name}</span>
+                {pin.characters?.length > 0 && (
+                  <span className={styles.pinPeople} aria-label={`Présents : ${pin.characters.map(characterName).join(', ')}`}>
+                    {pin.characters.slice(0, MAX_PIN_AVATARS).map((c) => (
+                      <CharacterAvatar key={c.id} character={c} round className={styles.pinAvatar} />
+                    ))}
+                    {pin.characters.length > MAX_PIN_AVATARS && <span className={styles.pinMore}>+{pin.characters.length - MAX_PIN_AVATARS}</span>}
+                  </span>
+                )}
               </button>
             );
           })}

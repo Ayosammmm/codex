@@ -2,7 +2,7 @@ import { Fragment } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { ChevronRight, MapPin } from '@/components/ui/icons';
 import { IMG, uploadUrl } from '@/api/client';
-import { usePhotos } from '@/api/queries';
+import { useEntityList, usePhotos } from '@/api/queries';
 import { characterName } from '@/config/characters';
 import { childCount, mapPins, placeImage, placeMap } from '@/config/places';
 import { RichText } from '@/components/ui/RichText';
@@ -16,6 +16,8 @@ import { entityColorVars } from '@/theme/universeTheme';
 import { plainText, plural, universePath } from '@/utils/universe';
 import { MapViewer } from './MapViewer';
 import styles from './PlaceSheet.module.scss';
+import { useCharacterPositions } from '@/api/roleplay';
+import { presenceWithin, withPresence } from './presence';
 
 const byName = (a, b) => a.name.localeCompare(b.name, 'fr');
 
@@ -31,6 +33,15 @@ export function PlaceSheet({ universe, place: p, ancestors, subplaces, fauna = [
   const image = placeImage(p, IMG.large);
   const navigate = useNavigate();
   const natives = [...(p.characters || [])].sort((a, b) => characterName(a).localeCompare(characterName(b), 'fr'));
+  // Module Roleplay : personnages présents (dernier message dans le fil de ce lieu), les plus récemment arrivés d'abord
+  const positions = useCharacterPositions(universe.id, { enabled: Boolean(modules.roleplay) });
+  const { data: characters = [] } = useEntityList('characters', universe.id, { enabled: positions.byPlace.size > 0 });
+  const charactersById = new Map(characters.map((c) => [c.id, c]));
+  const presentOf = (place) => (positions.byPlace.get(place.id) || []).map((r) => charactersById.get(r.characterId)).filter(Boolean);
+  const present = presentOf(p);
+  // Carte : repères des sous-lieux avec leurs présents (sous-lieux des sous-lieux compris)
+  const { data: allPlaces = [] } = useEntityList('places', universe.id, { enabled: Boolean(modules.map && p.mapImage && positions.byPlace.size) });
+  const pins = positions.byPlace.size ? withPresence(mapPins(p, subplaces), presenceWithin(allPlaces, presentOf)) : mapPins(p, subplaces);
   const directGroups = [...(p.controllingGroups || [])].sort(byName);
   const indirectGroups = modules.groups ? [...(p.indirectlyControllingGroups || [])].sort(byName) : [];
   const showGroups = modules.groups && (directGroups.length > 0 || indirectGroups.length > 0);
@@ -38,6 +49,7 @@ export function PlaceSheet({ universe, place: p, ancestors, subplaces, fauna = [
   const stats = [
     subplaces.length > 0 && plural(subplaces.length, 'sous-lieu', 'sous-lieux'),
     natives.length > 0 && plural(natives.length, 'originaire'),
+    present.length > 0 && plural(present.length, 'présent'),
   ].filter(Boolean);
 
   return (
@@ -80,7 +92,7 @@ export function PlaceSheet({ universe, place: p, ancestors, subplaces, fauna = [
         <SheetSection id="carte" title="Carte">
           <MapViewer
             src={placeMap(p)}
-            pins={mapPins(p, subplaces)}
+            pins={pins}
             label={`Carte de ${p.name}`}
             onPinClick={(pin) => navigate(universePath(universe, `lieux/${pin.id}`))}
           />
@@ -125,6 +137,22 @@ export function PlaceSheet({ universe, place: p, ancestors, subplaces, fauna = [
         </SheetSection>
       )}
 
+      {present.length > 0 && (
+        <SheetSection id="presents" title="Présents">
+          <p className={styles.presentHint}>
+            Personnages dont le dernier message est dans le{' '}
+            <Link to={universePath(universe, `roleplay/lieux/${p.id}`)}>fil de ce lieu</Link>.
+          </p>
+          <ul className={styles.natives}>
+            {present.map((c) => (
+              <li key={c.id}>
+                <CharacterChip universe={universe} character={c} />
+              </li>
+            ))}
+          </ul>
+        </SheetSection>
+      )}
+
       {natives.length > 0 && (
         <SheetSection id="originaires" title="Originaires">
           <ul className={styles.natives}>
@@ -163,7 +191,7 @@ export function PlaceSheet({ universe, place: p, ancestors, subplaces, fauna = [
         </SheetSection>
       )}
 
-      {!plainText(p.description) && !subplaces.length && !showGroups && !natives.length && !fauna.length && !photos.length && (
+      {!plainText(p.description) && !subplaces.length && !showGroups && !natives.length && !present.length && !fauna.length && !photos.length && (
         <p className={styles.note}>
           <MapPin aria-hidden /> Ce lieu n’a encore ni présentation, ni sous-lieux, ni originaires.
         </p>

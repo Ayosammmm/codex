@@ -217,3 +217,14 @@
   flex-wrap: wrap;
   gap: space(2);
 }
+
+// Présents (module Roleplay) : rappel de la règle, avec le lien vers le fil
+.presentHint {
+  font-size: 0.875rem;
+  color: var(--fg-muted);
+
+  a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}

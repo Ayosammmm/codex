@@ -2,7 +2,9 @@ import { IMG, uploadUrl } from '@/api/client';
 import { Fragment, useMemo } from 'react';
 import { Link } from 'react-router';
 import { ChevronDown, TrendingUp } from '@/components/ui/icons';
-import { usePhotos } from '@/api/queries';
+import { useEntityList, usePhotos } from '@/api/queries';
+import { useCharacterPositions } from '@/api/roleplay';
+import { formatRpDate } from '@/components/messages/markup';
 import {
   TRAIT_GROUPS,
   TRAIT_MAX,
@@ -56,6 +58,10 @@ function mergeRelations(character) {
  */
 export function CharacterSheet({ universe, character: c, modules, actions, formSwitcher = null, stories = [], events = [], dynamics = null, sound = null }) {
   const { data: photos = [] } = usePhotos('character', c.id);
+  // Module Roleplay : lieu où se trouve le personnage (celui de son dernier message dans un fil)
+  const position = useCharacterPositions(universe.id, { enabled: Boolean(modules.roleplay) }).byCharacter.get(c.id);
+  const { data: places = [] } = useEntityList('places', universe.id, { enabled: Boolean(position) });
+  const currentPlace = position && places.find((p) => p.id === position.placeId);
   const relations = useMemo(() => (modules.relations ? mergeRelations(c) : []), [c, modules.relations]);
   const story = STORY_FIELDS.filter((f) => (!f.module || modules[f.module]) && plainText(c[f.key]));
   const traitsSet = modules.personality && TRAIT_GROUPS.some((g) => g.traits.some((t) => c[t.key] != null));
@@ -94,6 +100,20 @@ export function CharacterSheet({ universe, character: c, modules, actions, formS
           </Link>
         </Fragment>
       )),
+    },
+    currentPlace && {
+      label: 'Se trouve à',
+      value: (
+        <span title={`Dernier message le ${formatRpDate(position.since)}`}>
+          <Link to={universePath(universe, `lieux/${currentPlace.id}`)} className={styles.factLink}>
+            {currentPlace.name}
+          </Link>
+          {' · '}
+          <Link to={universePath(universe, `roleplay/lieux/${currentPlace.id}`)} className={styles.factLink}>
+            fil
+          </Link>
+        </span>
+      ),
     },
     c.places?.length > 0 && {
       label: 'Origine',

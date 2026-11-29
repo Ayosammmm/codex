@@ -9,6 +9,7 @@ import { messagesApi, postMessages } from './messages';
  */
 export const roleplayApi = {
   overview: (universeId) => request(`/roleplay/overview?universe_id=${universeId}`),
+  positions: (universeId) => request(`/roleplay/positions?universe_id=${universeId}`),
   /** Sons joués dans les scènes de l'univers : [{ id, sceneId, soundPath, kind: 'ambience' | 'sound', createdAt }]. */
   sceneSounds: (universeId) => request(`/roleplay/sounds?universe_id=${universeId}`),
   messages: (placeId, { before } = {}) => request(`/roleplay/places/${placeId}/messages${before ? `?before=${before}` : ''}`),
@@ -33,6 +34,7 @@ export const roleplayApi = {
 export const roleplayKeys = {
   all: ['roleplay'],
   overview: (universeId) => ['roleplay', 'overview', Number(universeId)],
+  positions: (universeId) => ['roleplay', 'positions', Number(universeId)],
   sounds: (universeId) => ['roleplay', 'sounds', Number(universeId)],
   place: (placeId) => ['roleplay', 'messages', Number(placeId)],
   character: (characterId) => ['roleplay', 'character', Number(characterId)],
@@ -42,6 +44,31 @@ export const roleplayKeys = {
 
 export const useRoleplayOverview = (universeId, { enabled = true } = {}) =>
   useQuery({ queryKey: roleplayKeys.overview(universeId), queryFn: () => roleplayApi.overview(universeId), enabled: enabled && Boolean(universeId) });
+
+/**
+ * Où se trouvent les personnages (module Roleplay) : lieu de leur dernier message dans un fil.
+ * { byCharacter: Map(personnage → { placeId, since }), byPlace: Map(lieu → [{ characterId, since }]) }, vides si
+ * `enabled` est faux. Rafraîchi après chaque message (clé « roleplay », voir applyRoleplayEvent).
+ */
+const EMPTY_POSITIONS = { byCharacter: new Map(), byPlace: new Map() };
+export const useCharacterPositions = (universeId, { enabled = true } = {}) => {
+  const { data } = useQuery({
+    queryKey: roleplayKeys.positions(universeId),
+    queryFn: () => roleplayApi.positions(universeId),
+    enabled: enabled && Boolean(universeId),
+    select: (rows) => {
+      const byCharacter = new Map();
+      const byPlace = new Map();
+      for (const r of rows) {
+        byCharacter.set(r.characterId, { placeId: r.placeId, since: r.since });
+        if (!byPlace.has(r.placeId)) byPlace.set(r.placeId, []);
+        byPlace.get(r.placeId).push({ characterId: r.characterId, since: r.since });
+      }
+      return { byCharacter, byPlace };
+    },
+  });
+  return enabled && data ? data : EMPTY_POSITIONS;
+};
 
 export const useSceneSounds = (universeId, { enabled = true } = {}) =>
   useQuery({ queryKey: roleplayKeys.sounds(universeId), queryFn: () => roleplayApi.sceneSounds(universeId), enabled: enabled && Boolean(universeId) });

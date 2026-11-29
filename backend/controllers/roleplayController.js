@@ -251,6 +251,31 @@ exports.markRead = handle('markRead', async (req, res) => {
  * Activité d'un univers : lieux avec des messages (personnages du plus récent au plus ancien, nombre de messages
  * non lus par le compte connecté, hors ses propres messages), et toutes les scènes.
  */
+/**
+ * Lieu actuel de chaque personnage de l'univers : celui de son dernier message dans un fil (hors messages hors fil,
+ * comme les déplacements : voir travelsOf). [{ characterId, placeId, since }], les plus récemment arrivés d'abord.
+ */
+async function characterPositions(universeId) {
+  const [rows] = await sequelize.query(
+    `SELECT last.characterId, m.placeId, m.createdAt AS since
+       FROM (SELECT mc.characterId, MAX(m.id) AS lastId
+               FROM rp_messages m JOIN rp_message_characters mc ON mc.messageId = m.id
+              WHERE m.universe_id = :universeId AND m.offThread = 0 AND m.placeId IS NOT NULL AND mc.characterId > 0
+              GROUP BY mc.characterId) last
+       JOIN rp_messages m ON m.id = last.lastId
+      ORDER BY m.id DESC`,
+    { replacements: { universeId } },
+  );
+  return rows;
+}
+
+// GET /roleplay/positions?universe_id= : où se trouvent les personnages (fiches, lieux)
+exports.positions = handle('positions', async (req, res) => {
+  const universeId = toId(req.query.universe_id);
+  if (!universeId) throw httpError(400, 'Paramètre universe_id requis');
+  res.json(await characterPositions(universeId));
+});
+
 exports.overview = handle('overview', async (req, res) => {
   const universeId = toId(req.query.universe_id);
   if (!universeId) throw httpError(400, 'Paramètre universe_id requis');
@@ -273,6 +298,7 @@ exports.overview = handle('overview', async (req, res) => {
       GROUP BY m.placeId`,
     { replacements: { universeId, userId: req.user.id } },
   );
+  const positions = await characterPositions(universeId);
   const scenes = await RpScene.findAll({ where: { universe_id: universeId }, order: [['id', 'DESC']] });
   res.json({
     places: places.map((p) => ({
@@ -281,6 +307,8 @@ exports.overview = handle('overview', async (req, res) => {
       unread: Number(unread.find((u) => u.placeId === p.placeId)?.unread || 0),
       lastAt: p.lastAt,
       characterIds: speakers.filter((s) => s.placeId === p.placeId).map((s) => s.characterId),
+      // Personnages présents (dernier message ici), les plus récemment arrivés d'abord
+      presentIds: positions.filter((s) => s.placeId === p.placeId).map((s) => s.characterId),
     })),
     scenes: await serializeScenes(scenes),
   });

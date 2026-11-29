@@ -1,6 +1,6 @@
 import { IMG } from '@/api/client';
 import { Link } from 'react-router';
-import { CornerDownRight, MapPin, Users } from '@/components/ui/icons';
+import { CornerDownRight, MapPin, MessagesSquare, Users } from '@/components/ui/icons';
 import { characterName } from '@/config/characters';
 import { childCount, nativeCount, placeImage } from '@/config/places';
 import { AvatarStack, EntityBanner } from '@/components/entity/EntityBanner';
@@ -11,6 +11,10 @@ import { entityColorVars } from '@/theme/universeTheme';
 import { plural } from '@/utils/universe';
 import styles from './PlaceViews.module.scss';
 import { namesOf } from '@/components/entity/columnSorts';
+
+// Personnages présents dans un lieu (module Roleplay, voir useCharacterPositions) : `presentOf(lieu)` → personnages
+const nobody = () => [];
+const presentTitle = (present) => `Présents : ${present.map(characterName).join(', ')}`;
 
 const natives = (place, max) =>
   [...(place.characters || [])].sort((a, b) => characterName(a).localeCompare(characterName(b), 'fr')).slice(0, max);
@@ -31,12 +35,13 @@ function ControllingGroups({ groups = [], max = 3 }) {
 // ---------------------------------------------------------------------------
 
 /** Galerie : grande image du lieu, nom en surimpression, type, lieu parent et habitants. */
-export function PlaceGallery({ places, linkTo }) {
+export function PlaceGallery({ places, linkTo, presentOf = nobody }) {
   return (
     <ul className={styles.gallery}>
       {places.map((p) => {
         const count = nativeCount(p);
         const children = childCount(p);
+        const present = presentOf(p);
         return (
           <li key={p.id}>
             <Link to={linkTo(p)} className={styles.card} style={entityColorVars(p.colors)}>
@@ -67,6 +72,11 @@ export function PlaceGallery({ places, linkTo }) {
                       <MapPin aria-hidden /> {children}
                     </span>
                   )}
+                  {present.length > 0 && (
+                    <span title={presentTitle(present)}>
+                      <MessagesSquare aria-hidden /> {present.length}
+                    </span>
+                  )}
                 </span>
               </span>
             </Link>
@@ -79,8 +89,11 @@ export function PlaceGallery({ places, linkTo }) {
 
 // ---------------------------------------------------------------------------
 
-/** Colonnes du tableau des lieux (voir EntityTable). `showGroups` : module Groupes actif. */
-export const placeColumns = ({ linkTo, showGroups }) =>
+/**
+ * Colonnes du tableau des lieux (voir EntityTable). `showGroups` : module Groupes actif ;
+ * `presentOf` : personnages présents (module Roleplay), colonne « Présents » si fourni.
+ */
+export const placeColumns = ({ linkTo, showGroups, presentOf = null }) =>
   [
     {
       key: 'name', label: 'Lieu', sortKey: 'name', required: true,
@@ -102,6 +115,22 @@ export const placeColumns = ({ linkTo, showGroups }) =>
         );
       },
     },
+    presentOf && {
+      key: 'present', label: 'Présents',
+      sortValue: (p) => presentOf(p).length || null,
+      groupValues: (p) => presentOf(p).map((c) => ({ value: c.id, label: characterName(c) })),
+      render: (p) => {
+        const present = presentOf(p);
+        return present.length > 0 ? (
+          <span className={styles.nativesCell} title={presentTitle(present)}>
+            <AvatarStack members={present.slice(0, 3)} total={present.length} className={styles.rowStack} />
+            {present.length === 1 ? characterName(present[0]) : plural(present.length, 'personnage')}
+          </span>
+        ) : (
+          dash
+        );
+      },
+    },
     showGroups && {
       key: 'groups', label: 'Contrôlé par', criterion: 'group', sortValue: (p) => namesOf(p.controllingGroups),
       render: (p) => (p.controllingGroups?.length ? p.controllingGroups.map((g) => g.name).join(', ') : dash),
@@ -111,12 +140,13 @@ export const placeColumns = ({ linkTo, showGroups }) =>
 // ---------------------------------------------------------------------------
 
 /** Arborescence des lieux (voir EntityTree). */
-export const PlaceTree = ({ places, linkTo }) => (
+export const PlaceTree = ({ places, linkTo, presentOf = nobody }) => (
   <EntityTree
     items={places}
     linkTo={linkTo}
     image={placeImage}
-    subtitle={(p) => p.type?.name}
+    // Type, et personnages présents (module Roleplay)
+    subtitle={(p) => [p.type?.name, presentOf(p).length > 0 && plural(presentOf(p).length, 'présent')].filter(Boolean).join(' · ')}
     childNoun={['sous-lieu', 'sous-lieux']}
     members={(p) => natives(p, 3)}
     memberCount={nativeCount}

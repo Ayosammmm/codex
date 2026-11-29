@@ -61,7 +61,7 @@ function PlaceView({ universe, place }) {
             }
             subplaces={subplaces}
             fauna={fauna}
-            modules={{ groups: groupsOn, ranks: isModuleEnabled(modulesState, 'powerRanks'), map: isModuleEnabled(modulesState, 'map') }}
+            modules={{ groups: groupsOn, ranks: isModuleEnabled(modulesState, 'powerRanks'), map: isModuleEnabled(modulesState, 'map'), roleplay: roleplayOn }}
             actions={
               (roleplayOn || canEdit('place', place.id)) && <>
                 {roleplayOn && (

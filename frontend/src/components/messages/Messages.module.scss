@@ -1204,6 +1204,13 @@
   gap: space(1.5);
 }
 
+// Personnages présents dans un lieu (cartes des fils) : avatars, ou « Personne ici »
+.present {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
 // Bulle « messages non lus » (cartes des fils)
 .unreadDot {
   display: inline-block;

@@ -9,13 +9,16 @@ import { plural, universePath } from '@/utils/universe';
 import { MapViewer } from './MapViewer';
 import styles from './MapExplorer.module.scss';
 import { usePermissions } from '@/auth/auth';
+import { presenceWithin, withPresence } from './presence';
+import { characterName } from '@/config/characters';
 
 /**
  * Vue « Carte » des lieux : la carte d'un lieu avec ses sous-lieux en repères.
  * Un repère ouvre la carte du sous-lieu s'il en a une, sinon sa fiche.
  * La carte affichée est gardée dans l'URL (?carte=id).
+ * `presentOf(lieu)` : personnages présents (module Roleplay) — avatars sous les repères (sous-lieux compris).
  */
-export function MapExplorer({ universe, places, linkTo }) {
+export function MapExplorer({ universe, places, linkTo, presentOf = null }) {
   const { canEdit } = usePermissions();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
@@ -44,7 +47,10 @@ export function MapExplorer({ universe, places, linkTo }) {
       { replace: true },
     );
 
-  const pins = mapPins(current, places);
+  const within = presentOf ? presenceWithin(places, presentOf) : null;
+  const pins = within ? withPresence(mapPins(current, places), within) : mapPins(current, places);
+  // Personnages dans le lieu de la carte lui-même (pas dans un sous-lieu)
+  const here = presentOf ? presentOf(current) : [];
   const unplaced = places.filter((p) => p.parentId === current.id && (p.mapX == null || p.mapY == null));
   const trail = entityAncestors(current, places).filter((p) => p.mapImage);
 
@@ -86,6 +92,7 @@ export function MapExplorer({ universe, places, linkTo }) {
 
       <p className={styles.hint}>
         {pins.length ? `${plural(pins.length, 'lieu placé', 'lieux placés')}. ` : 'Aucun sous-lieu placé sur cette carte. '}
+        {here.length > 0 && `Ici, dans ${current.name} : ${here.map(characterName).join(', ')}. `}
         Molette ou boutons pour zoomer, glisser pour se déplacer ; les repères à calque ouvrent une carte plus détaillée.
         {unplaced.length > 0 && (
           <>
