@@ -15,6 +15,9 @@ export function useEditorsColumn(entityType) {
     key: 'editors',
     label: 'Éditeurs',
     defaultHidden: true,
+    sortValue: (item) => editorsOf(item).map((u) => u.displayName).join(', '),
+    // Filtre / regroupement : un compte par option
+    groupValues: (item) => editorsOf(item).map((u) => ({ value: u.id, label: u.displayName })),
     render: (item) => editorsOf(item).map((u) => u.displayName).join(', ') || dash,
     edit: {
       // Liste de comptes : ajout, retrait ou remplacement (voir TableControls)

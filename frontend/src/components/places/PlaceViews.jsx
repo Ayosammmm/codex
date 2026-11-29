@@ -10,6 +10,7 @@ import { GroupLogo } from '@/components/groups/GroupLogo';
 import { entityColorVars } from '@/theme/universeTheme';
 import { plural } from '@/utils/universe';
 import styles from './PlaceViews.module.scss';
+import { namesOf } from '@/components/entity/columnSorts';
 
 const natives = (place, max) =>
   [...(place.characters || [])].sort((a, b) => characterName(a).localeCompare(characterName(b), 'fr')).slice(0, max);
@@ -88,7 +89,7 @@ export const placeColumns = ({ linkTo, showGroups }) =>
     { key: 'type', label: 'Type', sortKey: 'type', render: (p) => p.type?.name || dash, edit: { field: 'placeTypeId', type: 'ref', criterion: 'type' } },
     { key: 'parent', label: 'Lieu parent', sortKey: 'parent', render: (p) => p.parent?.name || dash, edit: { field: 'parentId', type: 'ref', criterion: 'parent' } },
     {
-      key: 'natives', label: 'Originaires', sortKey: 'natives',
+      key: 'natives', label: 'Originaires', sortKey: 'natives', sortValue: (p) => nativeCount(p),
       render: (p) => {
         const count = nativeCount(p);
         return count > 0 ? (
@@ -102,7 +103,7 @@ export const placeColumns = ({ linkTo, showGroups }) =>
       },
     },
     showGroups && {
-      key: 'groups', label: 'Contrôlé par',
+      key: 'groups', label: 'Contrôlé par', criterion: 'group', sortValue: (p) => namesOf(p.controllingGroups),
       render: (p) => (p.controllingGroups?.length ? p.controllingGroups.map((g) => g.name).join(', ') : dash),
     },
   ].filter(Boolean);

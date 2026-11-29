@@ -80,7 +80,7 @@ export const groupColumns = ({ linkTo }) => [
   { key: 'type', label: 'Type', sortKey: 'type', render: (g) => g.type?.name || dash, edit: { field: 'groupTypeId', type: 'ref', criterion: 'type' } },
   { key: 'parent', label: 'Groupe parent', sortKey: 'parent', render: (g) => g.parent?.name || dash, edit: { field: 'parentId', type: 'ref', criterion: 'parent' } },
   {
-    key: 'members', label: 'Membres', sortKey: 'members',
+    key: 'members', label: 'Membres', sortKey: 'members', sortValue: (g) => memberCount(g),
     render: (g) => {
       const count = memberCount(g);
       return count > 0 ? (

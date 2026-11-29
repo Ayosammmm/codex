@@ -1,13 +1,14 @@
 import { IMG } from '@/api/client';
 import { Link } from 'react-router';
 import { MapPin, Ruler } from '@/components/ui/icons';
-import { ACTIVITY_CYCLES, DIETS, INTELLIGENCE_MAX, TEMPERAMENTS, creatureImage, formatSize, temperamentColor } from '@/config/creatures';
+import { ACTIVITY_CYCLES, DIETS, INTELLIGENCE_MAX, TEMPERAMENTS, creatureImage, formatSize, sizeInCm, temperamentColor } from '@/config/creatures';
 import { Badge } from '@/components/ui/Badge';
 import { ReferenceBadge } from '@/components/entity/ReferenceBadge';
 import { EntityBanner } from '@/components/entity/EntityBanner';
 import { NameCell, dash } from '@/components/entity/EntityTable';
 import { entityColorVars } from '@/theme/universeTheme';
 import styles from './CreatureViews.module.scss';
+import { namesOf } from '@/components/entity/columnSorts';
 
 /** Galerie : illustration en portrait avec le rang, nom, tempérament, taille et habitats. */
 export function CreatureGallery({ creatures, linkTo, showRanks }) {
@@ -64,22 +65,22 @@ export const creatureColumns = ({ linkTo, showRanks }) =>
       render: (c) => (c.powerRank ? <ReferenceBadge item={c.powerRank} /> : dash),
       edit: { field: 'powerRankId', type: 'ref', criterion: 'rank' },
     },
-    { key: 'size', label: 'Taille', sortKey: 'size', render: (c) => formatSize(c) || dash },
-    { key: 'diet', label: 'Régime', render: (c) => c.diet || dash, edit: { field: 'diet', type: 'enum', options: DIETS } },
+    { key: 'size', label: 'Taille', sortKey: 'size', groupValues: (c) => (formatSize(c) ? [{ value: formatSize(c), label: formatSize(c), order: sizeInCm(c) }] : []), render: (c) => formatSize(c) || dash },
+    { key: 'diet', label: 'Régime', sortValue: (c) => c.diet, render: (c) => c.diet || dash, edit: { field: 'diet', type: 'enum', options: DIETS } },
     {
       key: 'temperament', label: 'Tempérament', sortKey: 'temperament',
       render: (c) => (c.temperament ? <Badge color={temperamentColor(c.temperament)}>{c.temperament}</Badge> : dash),
       edit: { field: 'temperament', type: 'enum', options: TEMPERAMENTS },
     },
     {
-      key: 'intelligence', label: 'Intelligence', sortKey: 'intelligence',
+      key: 'intelligence', label: 'Intelligence', sortKey: 'intelligence', sortValue: (c) => c.intelligence,
       render: (c) => (c.intelligence != null ? `${c.intelligence}/${INTELLIGENCE_MAX}` : dash),
       edit: { field: 'intelligence', type: 'number', min: 0, max: INTELLIGENCE_MAX },
     },
     {
-      key: 'activity', label: 'Cycle d’activité', defaultHidden: true,
+      key: 'activity', label: 'Cycle d’activité', defaultHidden: true, sortValue: (c) => c.activityCycle,
       render: (c) => c.activityCycle || dash,
       edit: { field: 'activityCycle', type: 'enum', options: ACTIVITY_CYCLES },
     },
-    { key: 'habitats', label: 'Habitats', render: (c) => (c.habitats?.length ? c.habitats.map((p) => p.name).join(', ') : dash) },
+    { key: 'habitats', label: 'Habitats', criterion: 'habitat', sortValue: (c) => namesOf(c.habitats), render: (c) => (c.habitats?.length ? c.habitats.map((p) => p.name).join(', ') : dash) },
   ].filter(Boolean);

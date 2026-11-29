@@ -128,9 +128,13 @@ const Creature = sequelize.define('Creature', {
     onUpdate: 'CASCADE',
     onDelete: 'SET NULL',
   },
+  // Dates de création / modification (tableaux : colonnes « Créé le », « Modifié le »). Facultatives :
+  // ajoutées après coup, les fiches plus anciennes n'en ont pas.
+  createdAt: { type: DataTypes.DATE, allowNull: true },
+  updatedAt: { type: DataTypes.DATE, allowNull: true },
 }, {
   tableName: 'creatures',
-  timestamps: false,
+  timestamps: true,
 });
 
 // Associations

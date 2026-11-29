@@ -8,6 +8,7 @@ import { CharacterAvatar } from './CharacterAvatar';
 import { NameCell, dash } from '@/components/entity/EntityTable';
 import list from '@/components/entity/ListViews.module.scss';
 import styles from './CharacterViews.module.scss';
+import { namesOf } from '@/components/entity/columnSorts';
 
 /** Étiquettes d'un personnage : statut, genre, alignement, rang (+ groupes / espèces si modules actifs). */
 function CharacterBadges({ character, show }) {
@@ -81,8 +82,8 @@ export const characterColumns = ({ linkTo, show }) =>
       key: 'name', label: 'Personnage', sortKey: 'name', required: true, text: characterName,
       render: (c) => <NameCell to={linkTo(c)} visual={<CharacterAvatar character={c} round className={list.rowAvatar} />}>{characterName(c)}</NameCell>,
     },
-    { key: 'title', label: 'Titre', render: (c) => c.title || dash, edit: { field: 'title', type: 'text' } },
-    { key: 'age', label: 'Âge', sortKey: 'age', render: (c) => (c.age != null && c.age > 0 ? c.age : dash), edit: { field: 'age', type: 'number', min: 0 } },
+    { key: 'title', label: 'Titre', sortValue: (c) => c.title, render: (c) => c.title || dash, edit: { field: 'title', type: 'text' } },
+    { key: 'age', label: 'Âge', sortKey: 'age', sortValue: (c) => (c.age > 0 ? c.age : null), render: (c) => (c.age != null && c.age > 0 ? c.age : dash), edit: { field: 'age', type: 'number', min: 0 } },
     {
       key: 'gender', label: 'Genre', sortKey: 'gender',
       render: (c) => (c.genders ? <Badge color={c.genders.color}>{c.genders.name}</Badge> : dash),
@@ -104,11 +105,11 @@ export const characterColumns = ({ linkTo, show }) =>
       edit: { field: 'rank_id', type: 'ref', criterion: 'rank' },
     },
     show.groups && {
-      key: 'groups', label: 'Groupes', className: styles.badgeCell,
+      key: 'groups', label: 'Groupes', className: styles.badgeCell, criterion: 'group', sortValue: (c) => namesOf(c.groups),
       render: (c) => (c.groups?.length ? <span className={styles.badges}>{c.groups.map((g) => <Badge key={g.id} color="var(--secondary)">{g.name}</Badge>)}</span> : dash),
     },
     show.species && {
-      key: 'species', label: 'Espèces', className: styles.badgeCell,
+      key: 'species', label: 'Espèces', className: styles.badgeCell, criterion: 'species', sortValue: (c) => namesOf(c.species),
       render: (c) => (c.species?.length ? <span className={styles.badges}>{c.species.map((s) => <Badge key={s.id} color="var(--tertiary)">{s.name}</Badge>)}</span> : dash),
     },
   ].filter(Boolean);

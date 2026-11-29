@@ -176,6 +176,8 @@ $select-w: 2.75rem;
   }
 
   svg {
+    // Taille fixe : dans une colonne étroite (cases vides…), l'icône rétrécissait jusqu'à disparaître
+    flex-shrink: 0;
     width: 0.875rem;
     height: 0.875rem;
   }

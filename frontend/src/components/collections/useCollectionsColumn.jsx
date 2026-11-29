@@ -25,6 +25,9 @@ export function useCollectionsColumn(entityType) {
     key: 'collections',
     label: 'Collections',
     defaultHidden: true,
+    sortValue: (item) => collectionsOf(item).map((c) => c.name).join(', '),
+    // Filtre / regroupement : une collection par option, dans l'ordre du référentiel
+    groupValues: (item) => collectionsOf(item).map((c) => ({ value: c.id, label: c.name, color: c.color, order: collections.indexOf(c) })),
     render: (item) => {
       const list = collectionsOf(item);
       return list.length ? (

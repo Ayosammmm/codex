@@ -19,6 +19,7 @@ import { plural, universePath } from '@/utils/universe';
 import styles from '../ListPage.module.scss';
 import { usePlaceReferences } from './usePlaceReferences';
 import { usePermissions } from '@/auth/auth';
+import { timestampColumns, withColumnFeatures } from '@/components/entity/columnSorts';
 
 
 /** Archive des lieux d'un univers : recherche, tri, filtres, regroupement ; galerie, arborescence ou tableau. */
@@ -28,16 +29,17 @@ export default function PlacesPage() {
   const { places, criteria, modules } = usePlaceReferences(universe);
   // Vue « Carte » avec le module Carte
   const VIEWS = modules.map ? ['gallery', 'tree', 'map', 'table'] : ['gallery', 'tree', 'table'];
-  const list = useListState(places.data || [], { sorts: SORTS, criteria, searchText, views: VIEWS, storageKey: 'codex:places-view', entityType: 'place' });
-  const { state, actions, results } = list;
 
   const linkTo = (p) => universePath(universe, `lieux/${p.id}`);
   const editorsColumn = useEditorsColumn('place');
   const collectionsColumn = useCollectionsColumn('place');
   const modColumns = useModFieldColumns('place');
-  const columns = [...placeColumns({ linkTo, showGroups: modules.groups }), ...modColumns, collectionsColumn, editorsColumn].filter(Boolean);
+  // Toutes les colonnes triables, filtrables et regroupables (voir columnSorts.jsx), dates comprises
+  const { sorts: allSorts, criteria: allCriteria, columns } = withColumnFeatures({ sorts: SORTS, criteria, columns: [...placeColumns({ linkTo, showGroups: modules.groups }), ...modColumns, collectionsColumn, editorsColumn, ...timestampColumns()].filter(Boolean), items: places.data || [] });
+  const list = useListState(places.data || [], { sorts: allSorts, criteria: allCriteria, searchText, views: VIEWS, storageKey: 'codex:places-view', entityType: 'place' });
+  const { state, actions, results } = list;
   const table = useTableState({ storageKey: 'codex:places-columns', columns, items: results, entityType: 'place' });
-  const groupCriterion = criteria.find((c) => c.key === state.groupBy);
+  const groupCriterion = allCriteria.find((c) => c.key === state.groupBy);
   // Tableau seul : la page tient dans l'écran et seul le tableau défile
   const fitScreen = state.view === 'table' && !groupCriterion && results.length > 0;
 
@@ -89,16 +91,16 @@ export default function PlacesPage() {
           <ListToolbar
             state={state}
             actions={actions}
-            criteria={criteria}
+            criteria={allCriteria}
             activeFilterCount={list.activeFilterCount}
-            sorts={SORTS}
+            sorts={allSorts}
             views={VIEWS}
             searchPlaceholder="Rechercher par nom, type, groupe…"
             searchLabel="Rechercher un lieu"
           />
           <div className={styles.content}>
             {state.view === 'table' && results.length > 0 && (
-              <TableControls table={table} columns={columns} criteria={criteria} resource="places" noun={['lieu', 'lieux']} />
+              <TableControls table={table} columns={columns} criteria={allCriteria} resource="places" noun={['lieu', 'lieux']} />
             )}
             {results.length === 0 ? (
               <div className={styles.noResult}>

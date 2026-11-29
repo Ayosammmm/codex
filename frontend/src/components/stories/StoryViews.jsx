@@ -53,12 +53,12 @@ export const storyColumns = ({ linkTo }) => [
     key: 'name', label: 'Histoire', sortKey: 'name', required: true,
     render: (s) => <NameCell to={linkTo(s)} visual={<EntityBanner src={storyImage(s, IMG.thumb)} className={styles.rowThumb} />}>{s.name}</NameCell>,
   },
-  { key: 'period', label: 'Période', render: (s) => storyPeriod(s) || dash },
-  { key: 'start', label: 'Début', defaultHidden: true, render: (s) => s.startDate || dash, edit: { field: 'startDate', type: 'text' } },
-  { key: 'end', label: 'Fin', defaultHidden: true, render: (s) => s.endDate || dash, edit: { field: 'endDate', type: 'text' } },
-  { key: 'episodes', label: 'Épisodes', sortKey: 'episodes', render: (s) => plural(episodeCount(s), 'épisode') },
+  { key: 'period', label: 'Période', sortValue: (s) => s.startDate || storyPeriod(s), render: (s) => storyPeriod(s) || dash },
+  { key: 'start', label: 'Début', defaultHidden: true, sortValue: (s) => s.startDate, render: (s) => s.startDate || dash, edit: { field: 'startDate', type: 'text' } },
+  { key: 'end', label: 'Fin', defaultHidden: true, sortValue: (s) => s.endDate, render: (s) => s.endDate || dash, edit: { field: 'endDate', type: 'text' } },
+  { key: 'episodes', label: 'Épisodes', sortKey: 'episodes', sortValue: (s) => episodeCount(s), render: (s) => plural(episodeCount(s), 'épisode') },
   {
-    key: 'characters', label: 'Personnages', sortKey: 'characters',
+    key: 'characters', label: 'Personnages', sortKey: 'characters', criterion: 'character',
     render: (s) => {
       const cast = storyCharacters(s);
       return cast.length > 0 ? (

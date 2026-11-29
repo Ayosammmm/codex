@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useCollectionFilter } from '@/components/collections/collectionFilter';
+import { isEmptyValue } from './columnSorts';
 
 export const normalizeText = (text = '') => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -70,13 +71,19 @@ export function useListState(items, { sorts, criteria, searchText, views, storag
   };
 
   const filtersKey = params.toString();
+  // Tri choisi : dépendance du calcul, car son ordre peut dépendre de données chargées à part
+  // (ex. colonne « Éditeurs » : la liste se retrie quand les éditeurs arrivent)
+  const selectedSort = sorts.find((s) => s.key === state.sort);
   const results = useMemo(() => {
     const q = normalizeText(state.q.trim());
     const filters = Object.entries(state.filters).map(([key, value]) => [criteria.find((c) => c.key === key), value]);
-    const sorter = sorts.find((s) => s.key === state.sort).compare;
+    const sort = selectedSort;
+    const sorter = sort.compare;
     const tieBreak = sorts[0].compare;
+    // Tri de colonne (`value`, voir columnSorts.jsx) : valeurs absentes en dernier, dans les deux sens
+    const emptyLast = sort.value ? (a, b) => isEmptyValue(sort.value(a)) - isEmptyValue(sort.value(b)) : () => 0;
     // À valeur égale (même statut, même type...), ordre du premier tri (nom)
-    const compare = (a, b) => (state.dir === 'asc' ? sorter(a, b) : sorter(b, a)) || tieBreak(a, b);
+    const compare = (a, b) => emptyLast(a, b) || (state.dir === 'asc' ? sorter(a, b) : sorter(b, a)) || tieBreak(a, b);
 
     return items
       .filter((item) => {
@@ -88,9 +95,9 @@ export function useListState(items, { sorts, criteria, searchText, views, storag
         });
       })
       .sort(compare);
-    // `filtersKey` (l'URL) couvre la recherche, le tri et les filtres
+    // `filtersKey` (l'URL) couvre la recherche, le tri et les filtres ; `selectedSort` : les données du tri
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, criteria, filtersKey, entityType, collection, inCollection]);
+  }, [items, criteria, filtersKey, entityType, collection, inCollection, selectedSort]);
 
   return { state, actions, results, activeFilterCount: Object.keys(state.filters).length };
 }

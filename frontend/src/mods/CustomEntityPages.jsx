@@ -38,6 +38,7 @@ import { useUniverseMods } from './modsContext';
 import { typeNoun } from './nouns';
 import { useCustomEntityForm } from './useCustomEntityForm';
 import { TITLE_LEVEL, usePageTitle } from '@/utils/usePageTitle';
+import { timestampColumns, withColumnFeatures } from '@/components/entity/columnSorts';
 
 const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 const byText = (get) => (a, b) => collator.compare(get(a) || '￿', get(b) || '￿');
@@ -109,14 +110,15 @@ function CustomEntitiesList({ universe, type }) {
   const searchText = (e) => [e.name, e.parent?.name, plainText(e.description), ...type.fields.map((f) => valueText(f, e.data?.[f.key]))].join(' ');
   const views = type.hierarchy ? ['gallery', 'tree', 'table'] : ['gallery', 'table'];
 
-  const list = useListState(items, { sorts, criteria, searchText, views, storageKey: `codex:custom-view:${type.id}`, entityType: 'custom' });
-  const { state, actions, results } = list;
   const linkTo = (e) => universePath(universe, `${type.basePath}/${e.id}`);
   const editorsColumn = useEditorsColumn('custom');
   const collectionsColumn = useCollectionsColumn('custom');
-  const columns = [...customColumns({ type, linkTo }), collectionsColumn, editorsColumn].filter(Boolean);
+  // Toutes les colonnes triables, filtrables et regroupables (voir columnSorts.jsx), dates comprises
+  const { sorts: allSorts, criteria: allCriteria, columns } = withColumnFeatures({ sorts, criteria, columns: [...customColumns({ type, linkTo }), collectionsColumn, editorsColumn, ...timestampColumns()].filter(Boolean), items });
+  const list = useListState(items, { sorts: allSorts, criteria: allCriteria, searchText, views, storageKey: `codex:custom-view:${type.id}`, entityType: 'custom' });
+  const { state, actions, results } = list;
   const table = useTableState({ storageKey: `codex:custom-columns:${type.id}`, columns, items: results, entityType: 'custom' });
-  const groupCriterion = criteria.find((c) => c.key === state.groupBy);
+  const groupCriterion = allCriteria.find((c) => c.key === state.groupBy);
   const fitScreen = state.view === 'table' && !groupCriterion && results.length > 0;
 
   const renderView = (shown) => {
@@ -162,16 +164,16 @@ function CustomEntitiesList({ universe, type }) {
           <ListToolbar
             state={state}
             actions={actions}
-            criteria={criteria}
+            criteria={allCriteria}
             activeFilterCount={list.activeFilterCount}
-            sorts={sorts}
+            sorts={allSorts}
             views={views}
             searchPlaceholder="Rechercher…"
             searchLabel={`Rechercher : ${pluralLower}`}
           />
           <div className={listPage.content}>
             {state.view === 'table' && results.length > 0 && (
-              <TableControls table={table} columns={columns} criteria={criteria} resource="customEntities" noun={[singularLower, pluralLower, ...(type.feminine ? ['f'] : [])]} />
+              <TableControls table={table} columns={columns} criteria={allCriteria} resource="customEntities" noun={[singularLower, pluralLower, ...(type.feminine ? ['f'] : [])]} />
             )}
             {results.length === 0 ? (
               <div className={listPage.noResult}>

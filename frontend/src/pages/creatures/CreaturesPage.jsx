@@ -18,6 +18,7 @@ import { plural, universePath } from '@/utils/universe';
 import styles from '../ListPage.module.scss';
 import { useCreatureReferences } from './useCreatureReferences';
 import { usePermissions } from '@/auth/auth';
+import { timestampColumns, withColumnFeatures } from '@/components/entity/columnSorts';
 
 const VIEWS = ['gallery', 'table'];
 
@@ -27,16 +28,17 @@ export default function CreaturesPage() {
   const { universe } = useOutletContext();
   const { creatures, criteria, modules } = useCreatureReferences(universe);
   const sorts = creatureSorts(modules.ranks);
-  const list = useListState(creatures.data || [], { sorts, criteria, searchText, views: VIEWS, storageKey: 'codex:creatures-view', entityType: 'creature' });
-  const { state, actions, results } = list;
 
   const linkTo = (c) => universePath(universe, `bestiaire/${c.id}`);
   const editorsColumn = useEditorsColumn('creature');
   const collectionsColumn = useCollectionsColumn('creature');
   const modColumns = useModFieldColumns('creature');
-  const columns = [...creatureColumns({ linkTo, showRanks: modules.ranks }), ...modColumns, collectionsColumn, editorsColumn].filter(Boolean);
+  // Toutes les colonnes triables, filtrables et regroupables (voir columnSorts.jsx), dates comprises
+  const { sorts: allSorts, criteria: allCriteria, columns } = withColumnFeatures({ sorts, criteria, columns: [...creatureColumns({ linkTo, showRanks: modules.ranks }), ...modColumns, collectionsColumn, editorsColumn, ...timestampColumns()].filter(Boolean), items: creatures.data || [] });
+  const list = useListState(creatures.data || [], { sorts: allSorts, criteria: allCriteria, searchText, views: VIEWS, storageKey: 'codex:creatures-view', entityType: 'creature' });
+  const { state, actions, results } = list;
   const table = useTableState({ storageKey: 'codex:creatures-columns', columns, items: results, entityType: 'creature' });
-  const groupCriterion = criteria.find((c) => c.key === state.groupBy);
+  const groupCriterion = allCriteria.find((c) => c.key === state.groupBy);
   // Tableau seul : la page tient dans l'écran et seul le tableau défile
   const fitScreen = state.view === 'table' && !groupCriterion && results.length > 0;
 
@@ -83,16 +85,16 @@ export default function CreaturesPage() {
           <ListToolbar
             state={state}
             actions={actions}
-            criteria={criteria}
+            criteria={allCriteria}
             activeFilterCount={list.activeFilterCount}
-            sorts={sorts}
+            sorts={allSorts}
             views={VIEWS}
             searchPlaceholder="Rechercher par nom, rang, habitat…"
             searchLabel="Rechercher une créature"
           />
           <div className={styles.content}>
             {state.view === 'table' && results.length > 0 && (
-              <TableControls table={table} columns={columns} criteria={criteria} resource="creatures" noun={['créature', 'créatures', 'f']} />
+              <TableControls table={table} columns={columns} criteria={allCriteria} resource="creatures" noun={['créature', 'créatures', 'f']} />
             )}
             {results.length === 0 ? (
               <div className={styles.noResult}>

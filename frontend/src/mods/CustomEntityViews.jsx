@@ -63,7 +63,7 @@ export const customColumns = ({ type, linkTo }) => [
     render: (e) => e.parent?.name || dash,
     edit: { field: 'parentId', type: 'ref', criterion: 'parent' },
   },
-  type.hierarchy && { key: 'children', label: 'Descendants directs', sortKey: 'children', defaultHidden: true, render: (e) => childCount(e) || dash },
+  type.hierarchy && { key: 'children', label: 'Descendants directs', sortKey: 'children', sortValue: (e) => childCount(e), defaultHidden: true, render: (e) => childCount(e) || dash },
   ...fieldColumns({ fields: type.fields, modId: type.modId, valuesOf, sortable: true, keyPrefix: 'field:' }),
 ].filter(Boolean);
 

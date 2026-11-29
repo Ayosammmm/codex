@@ -86,9 +86,13 @@ const Group = sequelize.define('Group', {
     allowNull: true,
     get: jsonGetter('colors'),
   },
+  // Dates de création / modification (tableaux : colonnes « Créé le », « Modifié le »). Facultatives :
+  // ajoutées après coup, les fiches plus anciennes n'en ont pas.
+  createdAt: { type: DataTypes.DATE, allowNull: true },
+  updatedAt: { type: DataTypes.DATE, allowNull: true },
 }, {
   tableName: 'groups',
-  timestamps: false, // change si tu veux createdAt/updatedAt
+  timestamps: true,
 });
 
 // Self-referential associations (parent / children)

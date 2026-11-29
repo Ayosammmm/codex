@@ -59,7 +59,7 @@ export const specieColumns = ({ linkTo }) => [
   },
   { key: 'parent', label: 'Espèce parente', sortKey: 'parent', render: (s) => s.parent?.name || dash, edit: { field: 'parentId', type: 'ref', criterion: 'parent' } },
   {
-    key: 'members', label: 'Personnages', sortKey: 'members',
+    key: 'members', label: 'Personnages', sortKey: 'members', sortValue: (s) => memberCount(s),
     render: (s) => {
       const count = memberCount(s);
       return count > 0 ? (
@@ -72,7 +72,7 @@ export const specieColumns = ({ linkTo }) => [
       );
     },
   },
-  { key: 'children', label: 'Sous-espèces', sortKey: 'children', render: (s) => childCount(s) || dash },
+  { key: 'children', label: 'Sous-espèces', sortKey: 'children', sortValue: (s) => childCount(s), render: (s) => childCount(s) || dash },
 ];
 
 /** Arborescence des espèces et sous-espèces (voir EntityTree). */

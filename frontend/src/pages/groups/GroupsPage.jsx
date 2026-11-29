@@ -18,6 +18,7 @@ import { plural, universePath } from '@/utils/universe';
 import styles from '../ListPage.module.scss';
 import { useGroupReferences } from './useGroupReferences';
 import { usePermissions } from '@/auth/auth';
+import { timestampColumns, withColumnFeatures } from '@/components/entity/columnSorts';
 
 const VIEWS = ['gallery', 'tree', 'table'];
 
@@ -26,16 +27,17 @@ export default function GroupsPage() {
   const { canCreate } = usePermissions();
   const { universe } = useOutletContext();
   const { groups, criteria } = useGroupReferences(universe);
-  const list = useListState(groups.data || [], { sorts: SORTS, criteria, searchText, views: VIEWS, storageKey: 'codex:groups-view', entityType: 'group' });
-  const { state, actions, results } = list;
 
   const linkTo = (g) => universePath(universe, `groupes/${g.id}`);
   const editorsColumn = useEditorsColumn('group');
   const collectionsColumn = useCollectionsColumn('group');
   const modColumns = useModFieldColumns('group');
-  const columns = [...groupColumns({ linkTo }), ...modColumns, collectionsColumn, editorsColumn].filter(Boolean);
+  // Toutes les colonnes triables, filtrables et regroupables (voir columnSorts.jsx), dates comprises
+  const { sorts: allSorts, criteria: allCriteria, columns } = withColumnFeatures({ sorts: SORTS, criteria, columns: [...groupColumns({ linkTo }), ...modColumns, collectionsColumn, editorsColumn, ...timestampColumns()].filter(Boolean), items: groups.data || [] });
+  const list = useListState(groups.data || [], { sorts: allSorts, criteria: allCriteria, searchText, views: VIEWS, storageKey: 'codex:groups-view', entityType: 'group' });
+  const { state, actions, results } = list;
   const table = useTableState({ storageKey: 'codex:groups-columns', columns, items: results, entityType: 'group' });
-  const groupCriterion = criteria.find((c) => c.key === state.groupBy);
+  const groupCriterion = allCriteria.find((c) => c.key === state.groupBy);
   // Tableau seul : la page tient dans l'écran et seul le tableau défile
   const fitScreen = state.view === 'table' && !groupCriterion && results.length > 0;
 
@@ -83,16 +85,16 @@ export default function GroupsPage() {
           <ListToolbar
             state={state}
             actions={actions}
-            criteria={criteria}
+            criteria={allCriteria}
             activeFilterCount={list.activeFilterCount}
-            sorts={SORTS}
+            sorts={allSorts}
             views={VIEWS}
             searchPlaceholder="Rechercher par nom, type, membre…"
             searchLabel="Rechercher un groupe"
           />
           <div className={styles.content}>
             {state.view === 'table' && results.length > 0 && (
-              <TableControls table={table} columns={columns} criteria={criteria} resource="groups" noun={['groupe', 'groupes']} />
+              <TableControls table={table} columns={columns} criteria={allCriteria} resource="groups" noun={['groupe', 'groupes']} />
             )}
             {results.length === 0 ? (
               <div className={styles.noResult}>

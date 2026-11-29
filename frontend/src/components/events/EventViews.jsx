@@ -11,6 +11,7 @@ import { NameCell, dash } from '@/components/entity/EntityTable';
 import { entityColorVars } from '@/theme/universeTheme';
 import { plainText } from '@/utils/universe';
 import styles from './EventViews.module.scss';
+import { namesOf } from '@/components/entity/columnSorts';
 
 const people = (e) => [...(e.characters || [])].sort((a, b) => characterName(a).localeCompare(characterName(b), 'fr'));
 const excerpt = (html, max = 180) => {
@@ -108,26 +109,26 @@ export function EventGallery({ events, linkTo }) {
 export const eventColumns = ({ linkTo, showGroups }) =>
   [
     { key: 'name', label: 'Événement', sortKey: 'name', required: true, render: (e) => <NameCell to={linkTo(e)}>{e.name}</NameCell> },
-    { key: 'chrono', label: 'Chronologie', sortKey: 'chrono', render: (e) => e.date || dash, edit: { field: 'date', type: 'text' } },
+    { key: 'chrono', label: 'Chronologie', sortKey: 'chrono', sortValue: (e) => e.date, render: (e) => e.date || dash, edit: { field: 'date', type: 'text' } },
     {
       key: 'importance', label: 'Importance', sortKey: 'importance',
       render: (e) => (e.importance ? <Badge color={importanceColor(e.importance)}>{e.importance}</Badge> : dash),
       edit: { field: 'importance', type: 'enum', options: IMPORTANCE },
     },
     {
-      key: 'stories', label: 'Histoires',
+      key: 'stories', label: 'Histoires', criterion: 'story', sortValue: (e) => namesOf(eventStories(e)),
       render: (e) => {
         const stories = eventStories(e);
         return stories.length ? stories.map((s) => s.name).join(', ') : dash;
       },
     },
     {
-      key: 'characters', label: 'Personnages',
+      key: 'characters', label: 'Personnages', criterion: 'character', sortValue: (e) => people(e).length || null,
       render: (e) => {
         const cast = people(e);
         return cast.length ? <AvatarStack members={cast.slice(0, 4)} total={cast.length} className={styles.stack} /> : dash;
       },
     },
-    { key: 'places', label: 'Lieux', render: (e) => (e.places?.length ? e.places.map((p) => p.name).join(', ') : dash) },
-    showGroups && { key: 'groups', label: 'Groupes', render: (e) => (e.groups?.length ? e.groups.map((g) => g.name).join(', ') : dash) },
+    { key: 'places', label: 'Lieux', criterion: 'place', sortValue: (e) => namesOf(e.places), render: (e) => (e.places?.length ? e.places.map((p) => p.name).join(', ') : dash) },
+    showGroups && { key: 'groups', label: 'Groupes', criterion: 'group', sortValue: (e) => namesOf(e.groups), render: (e) => (e.groups?.length ? e.groups.map((g) => g.name).join(', ') : dash) },
   ].filter(Boolean);

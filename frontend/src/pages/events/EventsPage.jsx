@@ -21,6 +21,7 @@ import { plural, universePath } from '@/utils/universe';
 import styles from '../ListPage.module.scss';
 import { useNarrativeReferences } from '../stories/useNarrativeReferences';
 import { usePermissions } from '@/auth/auth';
+import { timestampColumns, withColumnFeatures } from '@/components/entity/columnSorts';
 
 const VIEWS = ['timeline', 'gallery', 'table'];
 
@@ -36,8 +37,6 @@ export default function EventsPage() {
         .filter((c) => c.options.length > 0),
     [options, modules],
   );
-  const list = useListState(events.data || [], { sorts: SORTS, criteria, searchText, views: VIEWS, storageKey: 'codex:events-view', entityType: 'event' });
-  const { state, actions, results } = list;
   const reorder = useReorderEntity('events', universe.id);
   const toast = useToast();
 
@@ -45,9 +44,12 @@ export default function EventsPage() {
   const editorsColumn = useEditorsColumn('event');
   const collectionsColumn = useCollectionsColumn('event');
   const modColumns = useModFieldColumns('event');
-  const columns = [...eventColumns({ linkTo, showGroups: modules.groups }), ...modColumns, collectionsColumn, editorsColumn].filter(Boolean);
+  // Toutes les colonnes triables, filtrables et regroupables (voir columnSorts.jsx), dates comprises
+  const { sorts: allSorts, criteria: allCriteria, columns } = withColumnFeatures({ sorts: SORTS, criteria, columns: [...eventColumns({ linkTo, showGroups: modules.groups }), ...modColumns, collectionsColumn, editorsColumn, ...timestampColumns()].filter(Boolean), items: events.data || [] });
+  const list = useListState(events.data || [], { sorts: allSorts, criteria: allCriteria, searchText, views: VIEWS, storageKey: 'codex:events-view', entityType: 'event' });
+  const { state, actions, results } = list;
   const table = useTableState({ storageKey: 'codex:events-columns', columns, items: results, entityType: 'event' });
-  const groupCriterion = criteria.find((c) => c.key === state.groupBy);
+  const groupCriterion = allCriteria.find((c) => c.key === state.groupBy);
   const fitScreen = state.view === 'table' && !groupCriterion && results.length > 0;
   // L'ordre se règle sur la frise complète, dans l'ordre chronologique, sans recherche ni filtre
   const canReorder = state.sort === 'chrono' && state.dir === 'asc' && !state.q && !list.activeFilterCount && !groupCriterion;
@@ -103,9 +105,9 @@ export default function EventsPage() {
           <ListToolbar
             state={state}
             actions={actions}
-            criteria={criteria}
+            criteria={allCriteria}
             activeFilterCount={list.activeFilterCount}
-            sorts={SORTS}
+            sorts={allSorts}
             views={VIEWS}
             searchPlaceholder="Rechercher par nom, date, personnage, lieu…"
             searchLabel="Rechercher un événement"
@@ -115,7 +117,7 @@ export default function EventsPage() {
           )}
           <div className={styles.content}>
             {state.view === 'table' && results.length > 0 && (
-              <TableControls table={table} columns={columns} criteria={criteria} resource="events" noun={['événement', 'événements']} />
+              <TableControls table={table} columns={columns} criteria={allCriteria} resource="events" noun={['événement', 'événements']} />
             )}
             {results.length === 0 ? (
               <div className={styles.noResult}>

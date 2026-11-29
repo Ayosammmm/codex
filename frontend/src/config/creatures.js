@@ -30,7 +30,7 @@ export const formatLife = (c) => (c?.lifeExpectancy != null ? `${c.lifeExpectanc
 const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 const byText = (get) => (a, b) => collator.compare(get(a) || '￿', get(b) || '￿');
 const byNumber = (get) => (a, b) => (get(a) ?? Infinity) - (get(b) ?? Infinity);
-const sizeInCm = (c) => {
+export const sizeInCm = (c) => {
   const n = parseFloat(String(c.averageSize || '').replace(',', '.'));
   return Number.isFinite(n) ? n * (c.sizeUnit === 'm' ? 100 : 1) : undefined;
 };

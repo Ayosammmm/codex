@@ -289,8 +289,34 @@ export const fieldColumns = ({ fields, modId, valuesOf, sortable = false, keyPre
     label: f.label,
     defaultHidden: !f.table,
     ...(sortable && SORTABLE.has(f.type) && { sortKey: `f_${f.key}` }),
+    // Autres cas : tri sur la valeur (voir withColumnSorts). Références : noms non résolus ici, pas de tri
+    ...(!f.type.includes('ref') && { sortValue: (item) => sortValueOf(f, valuesOf(item)?.[f.key]) }),
+    // Filtre / regroupement : critère du champ s'il existe (fieldCriteria), sinon valeurs du champ
+    criterion: `f_${f.key}`,
+    ...(f.type === 'richtext' && { groupable: false }),
+    ...(!f.type.includes('ref') && { groupValues: (item) => groupEntriesOf(f, valuesOf(item)?.[f.key]) }),
     render: (item) => <FieldValue field={f} modId={modId} value={valuesOf(item)?.[f.key]} compact />,
   }));
+
+/** Valeurs de filtre / regroupement d'un champ : une par option choisie (couleur de l'option), sinon la valeur. */
+const groupEntriesOf = (field, value) => {
+  if (!hasValue(value)) return [];
+  const entry = (v) => {
+    const option = optionOf(field, v);
+    return { value: v, label: option?.label || String(v), color: option?.color, order: field.options ? field.options.indexOf(option) : sortValueOf(field, v) };
+  };
+  if (field.type === 'multiselect') return value.map(entry);
+  if (field.type === 'select') return [entry(value)];
+  return [{ value: String(value), label: valueText(field, value), order: sortValueOf(field, value) }];
+};
+
+/** Valeur de tri d'un champ : nombre, date ISO (ordre chronologique), sinon texte affiché. */
+const sortValueOf = (field, value) => {
+  if (!hasValue(value)) return null;
+  if (field.type === 'number') return Number(value);
+  if (field.type === 'date') return String(value);
+  return valueText(field, value);
+};
 
 const SORTABLE = new Set(['text', 'number', 'date', 'select', 'boolean', 'color', 'url']);
 const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });

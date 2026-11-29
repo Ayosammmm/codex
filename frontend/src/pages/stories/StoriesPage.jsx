@@ -19,6 +19,7 @@ import styles from '../ListPage.module.scss';
 import { CRITERIA, SORTS, searchText } from '@/config/stories';
 import { useNarrativeReferences } from './useNarrativeReferences';
 import { usePermissions } from '@/auth/auth';
+import { timestampColumns, withColumnFeatures } from '@/components/entity/columnSorts';
 
 const VIEWS = ['gallery', 'table'];
 
@@ -31,16 +32,17 @@ export default function StoriesPage() {
     () => CRITERIA.map((c) => ({ ...c, options: options[c.resource] || [] })).filter((c) => c.options.length > 0),
     [options],
   );
-  const list = useListState(stories.data || [], { sorts: SORTS, criteria, searchText, views: VIEWS, storageKey: 'codex:stories-view', entityType: 'story' });
-  const { state, actions, results } = list;
 
   const linkTo = (s) => universePath(universe, `histoires/${s.id}`);
   const editorsColumn = useEditorsColumn('story');
   const collectionsColumn = useCollectionsColumn('story');
   const modColumns = useModFieldColumns('story');
-  const columns = [...storyColumns({ linkTo }), ...modColumns, collectionsColumn, editorsColumn].filter(Boolean);
+  // Toutes les colonnes triables, filtrables et regroupables (voir columnSorts.jsx), dates comprises
+  const { sorts: allSorts, criteria: allCriteria, columns } = withColumnFeatures({ sorts: SORTS, criteria, columns: [...storyColumns({ linkTo }), ...modColumns, collectionsColumn, editorsColumn, ...timestampColumns()].filter(Boolean), items: stories.data || [] });
+  const list = useListState(stories.data || [], { sorts: allSorts, criteria: allCriteria, searchText, views: VIEWS, storageKey: 'codex:stories-view', entityType: 'story' });
+  const { state, actions, results } = list;
   const table = useTableState({ storageKey: 'codex:stories-columns', columns, items: results, entityType: 'story' });
-  const groupCriterion = criteria.find((c) => c.key === state.groupBy);
+  const groupCriterion = allCriteria.find((c) => c.key === state.groupBy);
   // Tableau seul : la page tient dans l'écran et seul le tableau défile
   const fitScreen = state.view === 'table' && !groupCriterion && results.length > 0;
 
@@ -87,16 +89,16 @@ export default function StoriesPage() {
           <ListToolbar
             state={state}
             actions={actions}
-            criteria={criteria}
+            criteria={allCriteria}
             activeFilterCount={list.activeFilterCount}
-            sorts={SORTS}
+            sorts={allSorts}
             views={VIEWS}
             searchPlaceholder="Rechercher par nom, épisode, personnage…"
             searchLabel="Rechercher une histoire"
           />
           <div className={styles.content}>
             {state.view === 'table' && results.length > 0 && (
-              <TableControls table={table} columns={columns} criteria={criteria} resource="stories" noun={['histoire', 'histoires', 'f']} />
+              <TableControls table={table} columns={columns} criteria={allCriteria} resource="stories" noun={['histoire', 'histoires', 'f']} />
             )}
             {results.length === 0 ? (
               <div className={styles.noResult}>
