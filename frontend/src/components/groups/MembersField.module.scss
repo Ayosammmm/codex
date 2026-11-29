@@ -64,3 +64,31 @@
   width: 9rem;
   flex-shrink: 0;
 }
+
+// Ancien membre : case à cocher, et ligne estompée (nom barré)
+.formerToggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: space(1.5);
+  font-size: 0.8125rem;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  cursor: pointer;
+
+  input {
+    accent-color: var(--primary);
+  }
+}
+
+.former {
+  .avatar {
+    opacity: 0.5;
+    filter: grayscale(1);
+  }
+
+  .name {
+    color: var(--fg-muted);
+    text-decoration: line-through;
+  }
+}

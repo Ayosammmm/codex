@@ -9,6 +9,7 @@ import { universePath } from '@/utils/universe';
 import { useQuickCreate } from '@/components/entity/useQuickCreate';
 // Même présentation que la liste des membres dans l'édition d'un groupe
 import styles from '@/components/groups/MembersField.module.scss';
+import { cx } from '@/components/ui/cx';
 
 /**
  * Groupes d'un personnage et son rôle dans chacun : value = [{ groupId, role }].
@@ -26,6 +27,7 @@ export function GroupMembershipsField({ universe, value, onChange, options = [],
     onChange([...value, { groupId, role: fallbackRole(byId.get(groupId)?.roles || []) }]);
   };
   const setRole = (groupId, role) => onChange(value.map((m) => (m.groupId === groupId ? { ...m, role } : m)));
+  const setFormer = (groupId, former) => onChange(value.map((m) => (m.groupId === groupId ? { ...m, former } : m)));
   const createGroup = useQuickCreate('groups', universe.id);
   // Le groupe créé est ajouté ici directement : ses rôles ne sont pas encore dans `options`
   const create = async (name) => {
@@ -53,7 +55,7 @@ export function GroupMembershipsField({ universe, value, onChange, options = [],
               .sort((a, b) => rank(a.key) - rank(b.key))
               .map((r) => ({ value: r.key, label: r.name.trim() || 'Rôle sans nom' }));
             return (
-              <li key={m.groupId} className={styles.row}>
+              <li key={m.groupId} className={cx(styles.row, m.former && styles.former)}>
                 <GroupLogo group={option?.group} round className={styles.avatar} />
                 <span className={styles.text}>
                   <Link to={universePath(universe, `groupes/${m.groupId}`)} className={styles.name} target="_blank" rel="noreferrer">
@@ -70,6 +72,10 @@ export function GroupMembershipsField({ universe, value, onChange, options = [],
                     className={styles.role}
                   />
                 )}
+<label className={styles.formerToggle} title="Le personnage a quitté le groupe : il n’apparaît plus dans l’organigramme ni dans l’effectif.">
+                  <input type="checkbox" checked={Boolean(m.former)} onChange={(e) => setFormer(m.groupId, e.target.checked)} aria-label={`Ancien membre de ${name}`} />
+                  Ancien membre
+                </label>
                 <Button variant="danger-ghost" size="sm" iconOnly icon={Trash2} aria-label={`Retirer de ${name}`} onClick={() => remove(m.groupId)} />
               </li>
             );

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { DEFAULT_ROLES, fallbackRole, groupRoles, memberRole, roleRanker } from '@/config/groups';
+import { DEFAULT_ROLES, fallbackRole, groupRoles, isFormer, memberRole, roleRanker } from '@/config/groups';
 import { characterName } from '@/config/characters';
 import { isHexColor } from '@/theme/color';
 
@@ -23,7 +23,7 @@ function toFormState(g) {
     // Membres triés par rang (chefs d'abord), puis par nom
     members: [...(g?.characters || [])]
       .sort((a, b) => rank(memberRole(a, roles)) - rank(memberRole(b, roles)) || characterName(a).localeCompare(characterName(b), 'fr'))
-      .map((c) => ({ key: newMemberKey(), characterId: c.id, role: memberRole(c, roles) })),
+      .map((c) => ({ key: newMemberKey(), characterId: c.id, role: memberRole(c, roles), former: isFormer(c) })),
     placeIds: g?.controlledPlaces?.map((p) => p.id) || [],
     colors: { primary: g?.colors?.primary ?? null, secondary: g?.colors?.secondary ?? null, tertiary: g?.colors?.tertiary ?? null },
     backgroundMode: !g?.background && isHexColor(g?.backgroundColor) ? 'color' : 'image',
@@ -74,7 +74,7 @@ export function useGroupForm(group) {
       groupTypeId: toNullableId(form.groupTypeId),
       parentId: toNullableId(form.parentId),
       roles: form.roles.map((r) => ({ ...r, name: r.name.trim() })),
-      characters: form.members.filter((m) => m.characterId).map((m) => ({ characterId: m.characterId, role: m.role || fallbackRole(form.roles) })),
+      characters: form.members.filter((m) => m.characterId).map((m) => ({ characterId: m.characterId, role: m.role || fallbackRole(form.roles), former: Boolean(m.former) })),
       placeIds: form.placeIds,
       colors: Object.values(form.colors).some(Boolean) ? form.colors : null,
       backgroundColor: form.backgroundMode === 'color' ? form.backgroundColor : null,

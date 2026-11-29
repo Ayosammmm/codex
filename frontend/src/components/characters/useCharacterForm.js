@@ -20,8 +20,8 @@ const toFormState = (c) => ({
   personality: c?.personality || '',
   story: c?.story || '',
   extras: c?.extras || '',
-  // Groupes et rôle dans chacun : [{ groupId, role }]
-  groups: (c?.groups || []).map((g) => ({ groupId: g.id, role: memberRole({ CharacterGroup: g.CharacterGroup }, groupRoles(g)) })),
+  // Groupes, rôle dans chacun et ancien membre ou non : [{ groupId, role, former }]
+  groups: (c?.groups || []).map((g) => ({ groupId: g.id, role: memberRole({ CharacterGroup: g.CharacterGroup }, groupRoles(g)), former: Boolean(g.CharacterGroup?.former) })),
   specieIds: c?.species?.map((s) => s.id) || [],
   placeIds: c?.places?.map((p) => p.id) || [],
   relations: (c?.relatedCharacters || [])
@@ -106,7 +106,7 @@ export function useCharacterForm(character) {
     // Module désactivé : le rang n'est pas envoyé, donc pas effacé
     if (modules.powers) values.powers = form.powers;
     if (modules.ranks) values.rank_id = toNullableId(form.rank_id);
-    if (modules.groups) values.groups = form.groups.map(({ groupId, role }) => ({ groupId, role }));
+    if (modules.groups) values.groups = form.groups.map(({ groupId, role, former }) => ({ groupId, role, former: Boolean(former) }));
     if (modules.species) values.specieIds = form.specieIds;
     if (modules.relations) {
       values.relations = form.relations

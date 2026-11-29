@@ -205,3 +205,9 @@
 .badgeCell .badges {
   flex-wrap: nowrap;
 }
+
+// Groupe quitté (ancien membre) : badge estompé et barré
+.formerBadge {
+  opacity: 0.6;
+  text-decoration: line-through;
+}

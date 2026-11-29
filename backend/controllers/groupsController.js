@@ -21,7 +21,7 @@ const listIncludes = [
   { model: GroupType, as: "type", attributes: ["id", "name"] },
   { model: Group, as: "parent", attributes: ["id", "name", "image", "colors"] },
   { model: Group, as: "children", attributes: ["id"] },
-  { model: Character, as: "characters", attributes: MEMBER_ATTRIBUTES, through: { attributes: ["role"] } },
+  { model: Character, as: "characters", attributes: MEMBER_ATTRIBUTES, through: { attributes: ["role", "former"] } },
   { model: Place, as: "controlledPlaces", attributes: ["id", "name"] },
 ];
 
@@ -34,7 +34,7 @@ const detailIncludes = [
     attributes: SUBGROUP_ATTRIBUTES,
     include: [{ model: Character, as: "characters", attributes: ["id"], through: { attributes: [] } }],
   },
-  { model: Character, as: "characters", attributes: MEMBER_ATTRIBUTES, through: { attributes: ["role"] } },
+  { model: Character, as: "characters", attributes: MEMBER_ATTRIBUTES, through: { attributes: ["role", "former"] } },
   { model: Place, as: "controlledPlaces", attributes: ["id", "name"] },
 ];
 
@@ -54,7 +54,8 @@ function pickGroupFields(body) {
 }
 
 /**
- * Membres envoyés : `characters` [{ characterId, role }] ou `characterIds` [id] (ancien format).
+ * Membres envoyés : `characters` [{ characterId, role, former }] ou `characterIds` [id] (ancien format).
+ * `former` : ancien membre (a quitté le groupe).
  * Un rôle inconnu du groupe est remplacé par le rôle par défaut. Renvoie null si rien n'est fourni.
  */
 function readMembers(body, roles) {
@@ -63,11 +64,11 @@ function readMembers(body, roles) {
   if (Array.isArray(body.characters)) {
     const seen = new Set();
     return body.characters
-      .map((m) => ({ id: toId(m.characterId ?? m.id), role: keys.has(m.role) ? m.role : fallback }))
+      .map((m) => ({ id: toId(m.characterId ?? m.id), role: keys.has(m.role) ? m.role : fallback, former: m.former === true }))
       .filter((m) => m.id && !seen.has(m.id) && seen.add(m.id));
   }
   if (Array.isArray(body.characterIds)) {
-    return [...new Set(body.characterIds.map(toId).filter(Boolean))].map((id) => ({ id, role: fallback }));
+    return [...new Set(body.characterIds.map(toId).filter(Boolean))].map((id) => ({ id, role: fallback, former: false }));
   }
   return null;
 }
@@ -76,7 +77,7 @@ async function saveMembers(group, members) {
   if (members) {
     await CharacterGroup.destroy({ where: { group_id: group.id } });
     if (members.length) {
-      await CharacterGroup.bulkCreate(members.map((m) => ({ character_id: m.id, group_id: group.id, role: m.role })));
+      await CharacterGroup.bulkCreate(members.map((m) => ({ character_id: m.id, group_id: group.id, role: m.role, former: m.former })));
     }
   }
   // Membres dont le rôle n'existe plus (rôle supprimé) : rôle par défaut
@@ -186,7 +187,7 @@ async function getIndirectlyRelatedCharacters(groupId) {
           model: Character,
           as: 'characters',
           attributes: ['id', 'firstname', 'name', 'avatar'],
-          through: { attributes: ['role'] },
+          through: { attributes: ['role', 'former'] },
         },
       ],
     });

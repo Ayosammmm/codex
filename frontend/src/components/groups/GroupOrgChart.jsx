@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { characterName } from '@/config/characters';
-import { groupRoles, memberCount, memberRole, roleLevels } from '@/config/groups';
+import { activeMembers, groupRoles, memberCount, memberRole, roleLevels } from '@/config/groups';
 import { CharacterChip } from '@/components/characters/CharacterChip';
 import { entityColorVars } from '@/theme/universeTheme';
 import { plural, universePath } from '@/utils/universe';
@@ -85,7 +85,8 @@ function useConnectors(containerRef, edges) {
  */
 export function GroupOrgChart({ universe, group, subgroups }) {
   const rolesRef = useRef(null);
-  const { tiers, edges } = useMemo(() => buildHierarchy(groupRoles(group), group.characters || []), [group]);
+  // Membres actuels seulement : les anciens membres sont listés à part (voir GroupSheet)
+  const { tiers, edges } = useMemo(() => buildHierarchy(groupRoles(group), activeMembers(group)), [group]);
   const paths = useConnectors(rolesRef, edges);
 
   if (!tiers.length && !subgroups.length) {

@@ -18,6 +18,15 @@ export const memberRole = (member, roles = DEFAULT_ROLES) => {
   return roles.some((r) => r.key === key) ? key : fallbackRole(roles);
 };
 
+/** Ancien membre : le personnage a quitté le groupe (CharacterGroup.former). */
+export const isFormer = (member) => Boolean(member?.CharacterGroup?.former);
+
+/** Membres actuels d'un groupe (sans les anciens). */
+export const activeMembers = (g) => (g?.characters || []).filter((c) => !isFormer(c));
+
+/** Anciens membres d'un groupe. */
+export const formerMembers = (g) => (g?.characters || []).filter(isFormer);
+
 export const roleName = (roles, key) => roles.find((r) => r.key === key)?.name || key;
 
 /**
@@ -68,7 +77,8 @@ const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true })
 const byText = (get) => (a, b) => collator.compare(get(a) || '￿', get(b) || '￿');
 const byNumberDesc = (get) => (a, b) => get(b) - get(a);
 
-export const memberCount = (g) => g.characters?.length || 0;
+// Effectif : membres actuels seulement
+export const memberCount = (g) => activeMembers(g).length;
 
 export const SORTS = [
   { key: 'name', label: 'Nom', compare: byText((g) => g.name) },

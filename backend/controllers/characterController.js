@@ -42,7 +42,7 @@ const toId = (v) => (v === "" || v == null ? null : parseInt(v, 10) || null);
 
 /**
  * Groupes du personnage et son rôle dans chacun.
- * `groups` : [{ groupId, role }] (rôle inconnu du groupe = rôle par défaut du groupe) ;
+ * `groups` : [{ groupId, role, former }] (rôle inconnu du groupe = rôle par défaut du groupe ; `former` : ancien membre) ;
  * `groupIds` : [id] (ancien format : les rôles déjà en place sont conservés).
  */
 async function saveGroups(character, body) {
@@ -50,15 +50,15 @@ async function saveGroups(character, body) {
     const wanted = new Map();
     for (const m of body.groups) {
       const id = toId(m?.groupId);
-      if (id && !wanted.has(id)) wanted.set(id, m.role);
+      if (id && !wanted.has(id)) wanted.set(id, { role: m.role, former: m.former === true });
     }
     const groups = wanted.size ? await Group.findAll({ where: { id: [...wanted.keys()] } }) : [];
     await CharacterGroup.destroy({ where: { character_id: character.id } });
     await CharacterGroup.bulkCreate(
       groups.map((g) => {
         const roles = groupRoles(g);
-        const role = wanted.get(g.id);
-        return { character_id: character.id, group_id: g.id, role: roles.some((r) => r.key === role) ? role : fallbackRole(roles) };
+        const { role, former } = wanted.get(g.id);
+        return { character_id: character.id, group_id: g.id, role: roles.some((r) => r.key === role) ? role : fallbackRole(roles), former };
       }),
     );
   } else if (Array.isArray(body.groupIds)) {
@@ -77,7 +77,7 @@ const defaultIncludes = [
   { 
     model: Group, 
     as: "groups",
-    through: { attributes: ["role"] },
+    through: { attributes: ["role", "former"] },
   },
   { model: Place, as: "places" },
   { model: Specie, as: "species" },

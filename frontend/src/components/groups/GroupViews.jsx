@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { CornerDownRight, Network, Users } from '@/components/ui/icons';
 import { IMG, uploadUrl } from '@/api/client';
 import { characterName } from '@/config/characters';
-import { groupRoles, memberCount, memberRole, roleRanker } from '@/config/groups';
+import { activeMembers, groupRoles, memberCount, memberRole, roleRanker } from '@/config/groups';
 import { AvatarStack, EntityBanner } from '@/components/entity/EntityBanner';
 import { EntityTree } from '@/components/entity/EntityTree';
 import { entityColorVars } from '@/theme/universeTheme';
@@ -18,7 +18,7 @@ const MAX_AVATARS = 5;
 function leadingMembers(group) {
   const roles = groupRoles(group);
   const rank = roleRanker(roles);
-  return [...(group.characters || [])]
+  return activeMembers(group)
     .sort((a, b) => rank(memberRole(a, roles)) - rank(memberRole(b, roles)) || characterName(a).localeCompare(characterName(b), 'fr'))
     .slice(0, MAX_AVATARS);
 }

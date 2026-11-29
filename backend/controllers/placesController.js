@@ -176,7 +176,7 @@ async function getIndirectlyRelatedCharacters(placeId) {
             model: Character,
             as: 'characters',
             attributes: ['id', 'firstname', 'name', 'avatar'],
-            through: { attributes: ['role'] },
+            through: { attributes: ['role', 'former'] },
           },
         ],
       },
@@ -208,7 +208,7 @@ async function getIndirectlyRelatedCharacters(placeId) {
           model: Character,
           as: 'characters',
           attributes: ['id', 'firstname', 'name', 'avatar'],
-          through: { attributes: ['role'] },
+          through: { attributes: ['role', 'former'] },
         },
       ],
     });

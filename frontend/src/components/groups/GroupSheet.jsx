@@ -12,6 +12,9 @@ import { GroupOrgChart } from './GroupOrgChart';
 import { EntityBanner } from '@/components/entity/EntityBanner';
 import { ImageZoom } from '@/components/entity/ImageZoom';
 import styles from './GroupSheet.module.scss';
+import { activeMembers, formerMembers, groupRoles, memberRole, roleName } from '@/config/groups';
+import { characterName } from '@/config/characters';
+import { CharacterChip } from '@/components/characters/CharacterChip';
 
 /**
  * Fiche d'un groupe en lecture seule : bannière, identité, description, organigramme,
@@ -21,13 +24,17 @@ import styles from './GroupSheet.module.scss';
  */
 export function GroupSheet({ universe, group: g, subgroups, actions, sound = null }) {
   const { data: photos = [] } = usePhotos('group', g.id);
-  const members = g.characters || [];
+  const members = activeMembers(g);
+  // Anciens membres : à part, après l'organigramme (rôle qu'ils avaient en note)
+  const formers = formerMembers(g).sort((a, b) => characterName(a).localeCompare(characterName(b), 'fr'));
+  const roles = groupRoles(g);
   const places = g.controlledPlaces || [];
   const indirectPlaces = (g.indirectlyControlledPlaces || []).filter((p) => !places.some((d) => d.id === p.id));
   const hasDescription = Boolean(plainText(g.description));
 
   const stats = [
     plural(members.length, 'membre'),
+    formers.length > 0 && plural(formers.length, 'ancien membre', 'anciens membres'),
     subgroups.length > 0 && plural(subgroups.length, 'sous-groupe'),
     places.length > 0 && plural(places.length, 'lieu contrôlé', 'lieux contrôlés'),
   ].filter(Boolean);
@@ -67,6 +74,18 @@ export function GroupSheet({ universe, group: g, subgroups, actions, sound = nul
       <SheetSection id="organigramme" title="Organigramme">
         <GroupOrgChart universe={universe} group={g} subgroups={subgroups} />
       </SheetSection>
+
+      {formers.length > 0 && (
+        <SheetSection id="anciens-membres" title="Anciens membres">
+          <ul className={styles.formers}>
+            {formers.map((c) => (
+              <li key={c.id}>
+                <CharacterChip universe={universe} character={c} note={`${roleName(roles, memberRole(c, roles))}`} />
+              </li>
+            ))}
+          </ul>
+        </SheetSection>
+      )}
 
       {(places.length > 0 || indirectPlaces.length > 0) && (
         <SheetSection id="lieux" title="Lieux contrôlés">

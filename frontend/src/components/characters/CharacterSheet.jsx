@@ -14,7 +14,7 @@ import {
   relationRole,
   relationTone,
 } from '@/config/characters';
-import { groupRoles, memberRole, roleName } from '@/config/groups';
+import { groupRoles, isFormer, memberRole, roleName } from '@/config/groups';
 import { Badge } from '@/components/ui/Badge';
 import { ReferenceBadge } from '@/components/entity/ReferenceBadge';
 import { RichText } from '@/components/ui/RichText';
@@ -79,14 +79,17 @@ export function CharacterSheet({ universe, character: c, modules, actions, formS
       label: c.groups.length > 1 ? 'Groupes' : 'Groupe',
       value: (
         <ul className={styles.factList}>
-          {c.groups.map((g) => (
-            <li key={g.id}>
-              <Link to={universePath(universe, `groupes/${g.id}`)} className={styles.factLink}>
-                {g.name}
-              </Link>
-              <span className={styles.role}> · {roleName(groupRoles(g), memberRole({ CharacterGroup: g.CharacterGroup }, groupRoles(g)))}</span>
-            </li>
-          ))}
+          {[...c.groups].sort((a, b) => isFormer(a) - isFormer(b)).map((g) => {
+            const role = roleName(groupRoles(g), memberRole({ CharacterGroup: g.CharacterGroup }, groupRoles(g)));
+            return (
+              <li key={g.id} className={cx(isFormer(g) && styles.formerGroup)} title={isFormer(g) ? 'A quitté ce groupe' : undefined}>
+                <Link to={universePath(universe, `groupes/${g.id}`)} className={styles.factLink}>
+                  {g.name}
+                </Link>
+                <span className={styles.role}> · {isFormer(g) ? `ancien ${role.toLowerCase()}` : role}</span>
+              </li>
+            );
+          })}
         </ul>
       ),
     },

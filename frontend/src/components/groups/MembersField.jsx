@@ -10,6 +10,7 @@ import { universePath } from '@/utils/universe';
 import { newMemberKey } from './useGroupForm';
 import styles from './MembersField.module.scss';
 import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
+import { cx } from '@/components/ui/cx';
 
 /**
  * Membres d'un groupe : [{ key, characterId, role }] ; `roles` : rôles du groupe (formulaire).
@@ -29,7 +30,10 @@ export function MembersField({ universe, value, onChange, roles, characterOption
   const updateRow = (key, patch) => onChange(value.map((m) => (m.key === key ? { ...m, ...patch } : m)));
   const removeRow = (key) => onChange(value.filter((m) => m.key !== key));
 
-  const counts = sortedRoles.map((r) => ({ name: r.name, count: value.filter((m) => m.role === r.key).length })).filter((r) => r.count);
+  // Effectifs par rôle (membres actuels), puis nombre d'anciens membres
+  const current = value.filter((m) => !m.former);
+  const formerCount = value.length - current.length;
+  const counts = sortedRoles.map((r) => ({ name: r.name, count: current.filter((m) => m.role === r.key).length })).filter((r) => r.count);
 
   return (
     <div className={styles.root}>
@@ -46,13 +50,13 @@ export function MembersField({ universe, value, onChange, roles, characterOption
         <p className={styles.empty}>Aucun membre pour le moment.</p>
       ) : (
         <>
-          <p className={styles.summary}>{counts.map((r) => `${r.name} : ${r.count}`).join(' · ')}</p>
+          <p className={styles.summary}>{[...counts.map((r) => `${r.name} : ${r.count}`), formerCount > 0 && `Anciens membres : ${formerCount}`].filter(Boolean).join(' · ')}</p>
           <ul className={styles.list}>
             {value.map((m) => {
               const character = charactersById.get(m.characterId);
               const name = character ? characterName(character) : 'Personnage introuvable';
               return (
-                <li key={m.key} className={styles.row}>
+                <li key={m.key} className={cx(styles.row, m.former && styles.former)}>
                   <CharacterAvatar character={character} round className={styles.avatar} />
                   <span className={styles.text}>
                     <Link to={universePath(universe, `personnages/${m.characterId}`)} className={styles.name} target="_blank" rel="noreferrer">
@@ -68,6 +72,10 @@ export function MembersField({ universe, value, onChange, roles, characterOption
                     aria-label={`Rôle de ${name}`}
                     className={styles.role}
                   />
+                  <label className={styles.formerToggle} title="Le personnage a quitté le groupe : il n’apparaît plus dans l’organigramme ni dans l’effectif.">
+                    <input type="checkbox" checked={Boolean(m.former)} onChange={(e) => updateRow(m.key, { former: e.target.checked })} aria-label={`${name} : ancien membre`} />
+                    Ancien membre
+                  </label>
                   <Button variant="danger-ghost" size="sm" iconOnly icon={Trash2} aria-label={`Retirer ${name}`} onClick={() => removeRow(m.key)} />
                 </li>
               );

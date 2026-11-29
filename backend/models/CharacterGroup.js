@@ -28,6 +28,12 @@ const CharacterGroup = sequelize.define('CharacterGroup', {
     allowNull: false,
     defaultValue: 'Membre',
   },
+  // Ancien membre : le personnage a quitté le groupe (affiché à part, hors des effectifs)
+  former: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  },
 }, {
   tableName: 'characters_groups',
   timestamps: false,

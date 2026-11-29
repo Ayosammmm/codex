@@ -96,6 +96,11 @@
   color: var(--fg-muted);
 }
 
+// Groupe quitté (ancien membre) : estompé
+.formerGroup {
+  opacity: 0.65;
+}
+
 // --- Contenu ---
 .content {
   display: flex;

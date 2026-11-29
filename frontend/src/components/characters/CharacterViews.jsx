@@ -9,6 +9,8 @@ import { NameCell, dash } from '@/components/entity/EntityTable';
 import list from '@/components/entity/ListViews.module.scss';
 import styles from './CharacterViews.module.scss';
 import { namesOf } from '@/components/entity/columnSorts';
+import { isFormer } from '@/config/groups';
+import { cx } from '@/components/ui/cx';
 
 /** Étiquettes d'un personnage : statut, genre, alignement, rang (+ groupes / espèces si modules actifs). */
 function CharacterBadges({ character, show }) {
@@ -106,7 +108,13 @@ export const characterColumns = ({ linkTo, show }) =>
     },
     show.groups && {
       key: 'groups', label: 'Groupes', className: styles.badgeCell, criterion: 'group', sortValue: (c) => namesOf(c.groups),
-      render: (c) => (c.groups?.length ? <span className={styles.badges}>{c.groups.map((g) => <Badge key={g.id} color="var(--secondary)">{g.name}</Badge>)}</span> : dash),
+      render: (c) => (c.groups?.length ? (
+        <span className={styles.badges}>
+          {[...c.groups].sort((a, b) => isFormer(a) - isFormer(b)).map((g) => (
+            <Badge key={g.id} color="var(--secondary)" className={cx(isFormer(g) && styles.formerBadge)} title={isFormer(g) ? `Ancien membre de ${g.name}` : undefined}>{g.name}</Badge>
+          ))}
+        </span>
+      ) : dash),
     },
     show.species && {
       key: 'species', label: 'Espèces', className: styles.badgeCell, criterion: 'species', sortValue: (c) => namesOf(c.species),

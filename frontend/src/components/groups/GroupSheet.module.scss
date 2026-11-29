@@ -129,6 +129,25 @@
 // ============================================================================
 //  Lieux contrôlés
 // ============================================================================
+.formers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: space(2);
+
+  // Anciens membres : estompés
+  > li {
+    opacity: 0.7;
+    filter: grayscale(0.6);
+    transition: opacity 0.15s, filter 0.15s;
+
+    &:hover,
+    &:focus-within {
+      opacity: 1;
+      filter: none;
+    }
+  }
+}
+
 .places {
   display: flex;
   flex-wrap: wrap;
