@@ -44,7 +44,7 @@ export function useUniverseNav(universe) {
         .map((m) => ({
           key: m.key,
           to: to(m.path),
-          label: m.navLabel || m.label,
+          label: `${m.wip ? '(WIP) ' : ''}${m.navLabel || m.label}`,
           icon: m.icon,
           child: Boolean(m.parent),
           subPaths: m.extraNav?.map((e) => to(e.path)),
