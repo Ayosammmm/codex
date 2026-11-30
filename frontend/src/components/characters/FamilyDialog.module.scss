@@ -1,0 +1,64 @@
+@use '@/styles/mixins' as *;
+
+// Étape 1 : les personnages du même nom
+.faces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: space(2) space(4);
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: space(2);
+    min-width: 0;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+}
+
+.avatar {
+  flex-shrink: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 0.75rem;
+}
+
+// Étape 2 : un lien par personnage
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: space(2);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: space(2) space(3);
+  padding: space(2) space(3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface-2);
+}
+
+.who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 8rem;
+
+  strong {
+    @include truncate;
+    font-size: 0.875rem;
+  }
+}
+
+.via {
+  font-size: 0.75rem;
+  color: var(--fg-muted);
+}
+
+.kind {
+  flex: 0 1 12rem;
+  min-width: 10rem;
+}

@@ -19,6 +19,8 @@ import { useToast } from '@/components/ui/Toast';
 import { CharacterDangerZone, CharacterForm } from '@/components/characters/CharacterForm';
 import { useCharacterForm } from '@/components/characters/useCharacterForm';
 import { CharacterFormSwitcher } from '@/components/characters/CharacterFormSwitcher';
+import { FamilyDialog } from '@/components/characters/FamilyDialog';
+import { familyNameKeys, kinshipRelation, sameFamilyName } from '@/utils/family';
 import { DEFAULT_FORM_NAME, TEMPORAL, characterInForm, findForm, isPastForm, pastForms } from '@/components/characters/characterForms';
 import { FormActionBar } from '@/components/universe/FormActionBar';
 import { useUnsavedChangesGuard } from '@/components/universe/useUnsavedChangesGuard';
@@ -65,6 +67,7 @@ function CharacterEditor({ universe, character, form = null }) {
   const [, setParams] = useSearchParams();
   const [pendingForm, setPendingForm] = useState(null); // changement de forme à confirmer (modifications non enregistrées)
   const [confirmDeleteForm, setConfirmDeleteForm] = useState(false);
+  const [familyPrompt, setFamilyPrompt] = useState(null); // { candidates } : inclure le personnage à une famille ?
   const [evolveName, setEvolveName] = useState(null); // nom de l’époque à créer (dialogue « Faire évoluer » ouvert)
   const hasForms = (character?.forms?.length ?? 0) > 0;
   const formLabel = (f) => f?.formName || (f ? 'Forme sans nom' : character?.formName || DEFAULT_FORM_NAME);
@@ -147,7 +150,37 @@ function CharacterEditor({ universe, character, form = null }) {
       document.getElementById(target)?.scrollIntoView({ behavior: 'smooth' });
       return;
     }
-    const { values, images } = state.toSubmit(modules, universe.id, { form: isForm });
+    // Même nom de famille que d'autres personnages (création, ou nom changé) : l'inclure à leur famille ?
+    if (!isForm && modules.relations) {
+      const candidates = familyCandidates();
+      if (candidates.length) {
+        // Nom affiché : celui que partagent les autres (« Misato / Oikawa » : l'un des deux)
+        const parts = state.form.name.split('/').map((p) => p.trim()).filter(Boolean);
+        const shared = parts.find((p) => candidates.some((c) => familyNameKeys(c.name).includes(familyNameKeys(p)[0])));
+        return setFamilyPrompt({ candidates, familyName: shared || parts[0] });
+      }
+    }
+    saveCharacter();
+  };
+
+  // Ni le personnage lui-même, ni ceux auxquels il est déjà lié
+  const alreadyLinked = () => new Set([character?.id, ...state.form.relations.map((r) => r.characterId)].filter(Boolean));
+  const familyCandidates = () => {
+    const nameChanged = familyNameKeys(state.form.name).join('/') !== familyNameKeys(character?.name).join('/');
+    if (!isNew && !nameChanged) return [];
+    const linked = alreadyLinked();
+    return sameFamilyName(state.form.name, characters.data || [], character?.id).filter((c) => !linked.has(c.id));
+  };
+
+  // Liens de famille choisis (Map(id → genre de parenté)) : ajoutés aux relations, puis enregistrement
+  const saveWithFamily = (kinships) => {
+    const extra = [...kinships].map(([id, kind]) => kinshipRelation(id, kind, state.newRelationKey()));
+    if (extra.length) state.update({ relations: [...state.form.relations, ...extra] });
+    saveCharacter(extra);
+  };
+
+  const saveCharacter = (extraRelations = []) => {
+    const { values, images } = state.toSubmit(modules, universe.id, { form: isForm, extraRelations });
     if (isForm) {
       formMutations.save.mutate(
         { formId: form.id, values, images },
@@ -159,6 +192,7 @@ function CharacterEditor({ universe, character, form = null }) {
       { id: character?.id, values, images },
       {
         onSuccess: (saved) => {
+          setFamilyPrompt(null);
           toast.success(isNew ? `« ${characterName(saved)} » a été créé.` : 'Personnage enregistré.');
           // On reste dans l'édition ; un nouveau personnage passe sur son adresse d'édition
           if (isNew) {
@@ -166,7 +200,10 @@ function CharacterEditor({ universe, character, form = null }) {
             navigate(sheetPath(saved.id) + '/modifier', { replace: true });
           }
         },
-        onError: (err) => toast.error(err.message),
+        onError: (err) => {
+          setFamilyPrompt(null);
+          toast.error(err.message);
+        },
       },
     );
   };
@@ -343,6 +380,20 @@ function CharacterEditor({ universe, character, form = null }) {
               )}
             </Field>
           </Dialog>
+        )}
+        {familyPrompt && (
+          <FamilyDialog
+            open
+            selfName={characterName(state.form)}
+            familyName={familyPrompt.familyName}
+            candidates={familyPrompt.candidates}
+            characters={characters.data || []}
+            exclude={alreadyLinked()}
+            onConfirm={saveWithFamily}
+            onSkip={() => saveCharacter()}
+            onClose={() => setFamilyPrompt(null)}
+            saving={save.isPending}
+          />
         )}
         <Dialog
           open={pendingForm !== null}

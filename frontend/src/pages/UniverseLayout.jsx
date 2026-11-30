@@ -18,9 +18,9 @@ import { MODULES, REFERENCES } from '@/config/modules';
 import page from './Page.module.scss';
 import styles from './UniverseLayout.module.scss';
 
-// Libellés des sections d'un univers, par segment d'URL (« (WIP) » retiré des libellés de navigation)
+// Libellés des sections d'un univers, par segment d'URL
 const SECTION_LABELS = new Map([
-  ...MODULES.filter((m) => m.path).map((m) => [m.path, (m.navLabel || m.label).replace(/^\(WIP\)\s*/, '')]),
+  ...MODULES.filter((m) => m.path).map((m) => [m.path, (m.navLabel || m.label)]),
   ...MODULES.flatMap((m) => m.extraNav || []).map((n) => [n.path, n.label]),
   ...REFERENCES.map((r) => [r.path, r.label]),
   ['parametres', 'Paramètres'],

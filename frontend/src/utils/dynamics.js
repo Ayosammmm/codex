@@ -23,6 +23,7 @@
  */
 
 import { relationNature } from '@/config/characters';
+import { commonFamilyName } from '@/utils/family';
 import { activeMembers, commandsTransitively, formerMembers, groupRoles, memberRole, roleName } from '@/config/groups';
 
 export const DYNAMIC_TYPES = [
@@ -40,9 +41,10 @@ export const DYNAMIC_TYPES = [
     description: 'Une bande liée positivement, à une ou quelques tensions près entre certains de ses membres.' },
   { key: 'trio', label: 'Trio soudé', color: '#22c55e',
     description: 'Trois personnages tous liés positivement.' },
-  { key: 'lineage', label: 'Lignée', color: '#6d28d9', description: 'Au moins trois générations reliées par des liens de filiation (parent, parent adoptif, beau-parent, grand-parent).' },
+  { key: 'lineage', label: 'Lignée', color: '#6d28d9',
+    description: 'Une famille d’au moins trois générations (parents, grands-parents, oncles et tantes…), montrée génération par génération.' },
   { key: 'family', label: 'Famille', color: '#7c3aed',
-    description: 'Au moins trois personnages reliés par des liens familiaux (ses éventuelles tensions sont aussi montrées en querelle de famille).' },
+    description: 'Au moins trois personnages reliés par des liens familiaux, avec leurs conjoints, génération par génération (ses éventuelles tensions sont aussi montrées en querelle de famille).' },
   { key: 'hub', label: 'Rassembleur', color: '#0d9488',
     description: 'Un personnage lié positivement (hors famille) à au moins cinq autres, qui ne forment pas déjà une même bande : il fait le lien.' },
   { key: 'torn', label: 'Ami des deux camps', color: '#f59e0b',
@@ -74,6 +76,9 @@ const ROMANTIC_NATURE = /couple|amour|amant|fianc|mari|épou|epou/i;
 /** Natures amoureuses qui ne comptent pas dans les triangles : un ex n'est plus amoureux. */
 const PAST_ROMANCE = new Set(['ex']);
 const PAST_NATURE = /^\s*ex\b/i;
+/** Natures qui font entrer un conjoint dans une famille (pas un crush, un amour à sens unique ou une liaison). */
+const SPOUSE_NATURES = new Set(['couple', 'engaged', 'married', 'arranged']);
+const SPOUSE_NATURE = /couple|fianc|mari|épou|epou/i; // anciens libellés libres
 
 /** Archétype d'une relation : celui de sa nature, sinon celui enregistré. */
 const categoryOf = (link) => relationNature(link.relation_type)?.category || link.category;
@@ -109,6 +114,8 @@ const MAX_TENSIONS = 4; // tensions montrées sur la carte d'un transfuge ou d'u
 
 // Filiation : nature → écart de générations (le premier rôle, `lead_id`, est l'aîné)
 const DESCENT = { parent: 1, adoption: 1, 'step-parent': 1, grandparent: 2 };
+// Autres liens familiaux qui placent les générations : écart (premier rôle = l'aîné), 0 = même génération
+const GENERATION_GAP = { ...DESCENT, uncle: 1, siblings: 0, twins: 0, cousins: 0 };
 const OUTCAST_MIN = 3;
 const BLACK_SHEEP_MIN = 2;
 /** `id` est-il au-dessus dans ce lien hiérarchique (Mentor, Supérieur…) ? Rôles non précisés : on l'admet. */
@@ -178,12 +185,14 @@ function mergeOverlapping(sets, overlap) {
  * `focus` : personnage pivot ; `pair` : deux personnages placés en bas de la carte (opposants, ou amoureux contrariés) ;
  * `loves` : [amoureux, aimé] (amours en cascade) ; `group` / `groups` : groupe(s) concerné(s) ; `place` : lieu ;
  * `generations` : Map(personnage → génération, 0 = la plus ancienne), `descent` : [aîné, descendant, écart],
- *   `couples` : [a, b] (lignée) ; `tensions` : [[a, b]] entre deux groupes ;
+ *   `couples` : [a, b], `siblings` : [a, b] (frères et sœurs, jumeaux), `familyName` : nom de famille le plus porté (famille, lignée, querelle de famille) ;
+ * `tensions` : [[a, b]] entre deux groupes ;
  * `challenges` : [{ chief, rebel, chiefRole, rebelRole }] (hiérarchie contestée).
  * `positions` (facultatif, voir useCharacterPositions) et `places` : pour les réunions explosives.
  */
 export function detectDynamics(characters, groups = [], { positions = null, places = [] } = {}) {
   const graph = buildRelationGraph(characters);
+  const characterById = new Map(characters.map((c) => [c.id, c]));
   const link = (a, b) => graph.get(a)?.get(b);
   const sign = (a, b) => link(a, b)?.sign ?? 0;
   const linksOf = (ids) => {
@@ -301,55 +310,24 @@ export function detectDynamics(characters, groups = [], { positions = null, plac
   // --- Relations toxiques : une par paire
   for (const a of ids) for (const [b, l] of graph.get(a)) if (b > a && isToxic(l)) add('toxic', [a, b]);
 
-  // --- Querelles de famille : familles (composantes des liens familiaux) où des membres s'opposent
-  // --- Familles (composantes des liens familiaux) : toujours montrées (3 membres ou plus), et leur querelle en plus
-  // s'il y a une tension
+  // --- Familles : composantes des liens familiaux, avec les conjoints de leurs membres, placées par générations
+  // (voir familyGenerations). Trois générations ou plus : lignée ; sinon famille (3 personnages ou plus).
+  // Une tension entre membres : querelle de famille, en plus.
+  // Conjoints (couple, fiancés, mariés ; lien positif) : même génération
+  const isSpouse = (l) => {
+    const key = relationNature(l.relation_type)?.key;
+    return l.sign > 0 && (key ? SPOUSE_NATURES.has(key) : isRomantic(l) && SPOUSE_NATURE.test(l.relation_type || ''));
+  };
+  const spouses = (x) => [...graph.get(x)].filter(([, l]) => isSpouse(l)).map(([y]) => y);
   const families = mergeOverlapping(ids.flatMap((a) => familyOf(a).filter((b) => b > a).map((b) => [a, b])), 1);
-  for (const family of families) {
-    if (family.length >= FAMILY_MIN) add('family', family);
-    const tension = linksOf(family).find((l) => l.link.sign < 0);
-    if (tension) add('family-feud', family, { pair: [tension.a, tension.b] });
-  }
-
-  // --- Lignées : générations calculées à partir des liens de filiation orientés (aîné → descendant)
-  const descent = []; // [aîné, descendant, écart]
-  for (const a of ids) for (const [b, l] of graph.get(a)) {
-    const gap = DESCENT[relationNature(l.relation_type)?.key];
-    if (b > a && gap && l.lead_id != null) descent.push(l.lead_id === a ? [a, b, gap] : [b, a, gap]);
-  }
-  // Conjoints (lien amoureux actuel et positif) : même génération
-  const spouses = (x) => [...graph.get(x)].filter(([, l]) => isRomantic(l) && l.sign > 0).map(([y]) => y);
-  for (const members of mergeOverlapping(descent.map(([x, y]) => [x, y]), 1)) {
-    // Générations : parcours depuis le personnage le plus relié, dans les deux sens (un enfant est un cran sous son
-    // parent, un parent un cran au-dessus de son enfant, un conjoint au même niveau). Ainsi un parent sans ascendant
-    // connu (ex. le conjoint qui rejoint la famille) se place à la génération de ses enfants moins un, pas en haut.
-    const inLineage = new Set(members);
-    const steps = new Map(members.map((id) => [id, []])); // personnage → [[voisin, écart]]
-    for (const [x, y, gap] of descent) {
-      if (!inLineage.has(x)) continue;
-      steps.get(x).push([y, gap]);
-      steps.get(y).push([x, -gap]);
-    }
-    for (const x of members) for (const y of spouses(x)) if (inLineage.has(y)) steps.get(x).push([y, 0]);
-    const startAt = [...members].sort((a, b) => steps.get(b).length - steps.get(a).length || a - b)[0];
-    const gen = new Map([[startAt, 0]]);
-    const todo = [startAt];
-    while (todo.length) {
-      const x = todo.shift();
-      for (const [y, gap] of steps.get(x)) {
-        if (gen.has(y)) continue; // données contradictoires : la première génération trouvée l'emporte
-        gen.set(y, gen.get(x) + gap);
-        todo.push(y);
-      }
-    }
-    // Conjoints extérieurs à la lignée (sans lien de filiation) : à côté de leur partenaire
-    for (const x of members) for (const y of spouses(x)) if (!gen.has(y)) gen.set(y, gen.get(x));
-    const min = Math.min(...gen.values());
-    const span = Math.max(...gen.values()) - min + 1;
-    if (span < LINEAGE_MIN) continue;
-    const generations = new Map([...gen].map(([id, g]) => [id, g - min]));
-    const couples = [...gen.keys()].flatMap((x) => spouses(x).filter((y) => y > x && generations.get(y) === generations.get(x)).map((y) => [x, y]));
-    add('lineage', [...gen.keys()], { generations, span, descent: descent.filter(([x]) => gen.has(x)), couples });
+  for (const core of families) {
+    const members = [...new Set([...core, ...core.flatMap(spouses)])];
+    const familyName = commonFamilyName(members.map((id) => characterById.get(id)));
+    const layout = familyGenerations(members, link, spouses);
+    if (layout.span >= LINEAGE_MIN) add('lineage', members, { ...layout, familyName });
+    else if (members.length >= FAMILY_MIN) add('family', members, { ...layout, familyName });
+    const tension = linksOf(core).find((l) => l.link.sign < 0);
+    if (tension) add('family-feud', core, { pair: [tension.a, tension.b], familyName });
   }
 
   // --- Rassembleurs : beaucoup de liens positifs hors famille, vers des personnages qui ne forment pas déjà une seule bande
@@ -374,25 +352,28 @@ export function detectDynamics(characters, groups = [], { positions = null, plac
     return out;
   };
   const tensionMembers = (tensions) => tensions.slice(0, MAX_TENSIONS).flat();
+  // Une carte par paire de groupes : tous ses agents doubles (ou transfuges) ensemble. `agents` : ces personnages ;
+  // `focus` : le seul d'entre eux, s'il est seul
+  const addAgents = (type, agents, groupPair, tensions) =>
+    add(type, [...agents, ...tensionMembers(tensions)], { focus: agents.length === 1 ? agents[0] : undefined, agents, groups: groupPair, tensions });
   for (let i = 0; i < groups.length; i++) {
     for (let j = i + 1; j < groups.length; j++) {
       const [g1, g2] = [groups[i], groups[j]];
       const tensions = groupTensions(g1, g2);
       if (!tensions.length) continue;
       // Agents doubles : membres actuels des deux
-      for (const x of current.get(g1.id)) {
-        if (current.get(g2.id).has(x)) add('double-agent', [x, ...tensionMembers(tensions)], { focus: x, groups: [g1, g2], tensions });
-      }
+      const agents = [...current.get(g1.id)].filter((x) => current.get(g2.id).has(x));
+      if (agents.length) addAgents('double-agent', agents, [g1, g2], tensions);
     }
   }
   // Transfuges : ancien membre d'un groupe, membre actuel d'un groupe en conflit avec lui
   for (const from of groups) {
-    for (const x of formerMembers(from).map((c) => c.id).filter((id) => graph.has(id))) {
-      for (const to of groups) {
-        if (to.id === from.id || !current.get(to.id).has(x)) continue;
-        const tensions = groupTensions(from, to);
-        if (tensions.length) add('defector', [x, ...tensionMembers(tensions)], { focus: x, groups: [from, to], tensions });
-      }
+    const former = formerMembers(from).map((c) => c.id).filter((id) => graph.has(id));
+    for (const to of groups) {
+      if (to.id === from.id) continue;
+      const defectors = former.filter((x) => current.get(to.id).has(x));
+      const tensions = defectors.length ? groupTensions(from, to) : [];
+      if (tensions.length) addAgents('defector', defectors, [from, to], tensions);
     }
   }
 
@@ -444,15 +425,84 @@ export function detectDynamics(characters, groups = [], { positions = null, plac
   const shown = found.filter((d) => {
     if (d.type === 'common-enemy') return !covers(['black-sheep'], d, true);
     if (d.type === 'outcast') return !covers(['conflict', 'common-enemy', 'black-sheep'], d, false);
-    // Famille tout entière dans une lignée : la lignée la montre déjà, par générations
-    if (d.type === 'family') return !covers(['lineage'], d, false);
     // Trio ou bande tout entier dans une même famille : la famille le montre déjà
-    if (d.type === 'trio' || d.type === 'band') return !covers(['family'], d, false);
+    if (d.type === 'trio' || d.type === 'band') return !covers(['family', 'lineage'], d, false);
     return true;
   });
 
   const order = DYNAMIC_TYPES.map((t) => t.key);
   return shown.sort((x, y) => order.indexOf(x.type) - order.indexOf(y.type) || y.members.length - x.members.length);
+}
+
+/**
+ * Générations d'une famille : Map(personnage → génération, 0 = la plus ancienne), nombre de générations (`span`),
+ * liens de filiation [aîné, descendant, écart] (`descent`), couples de même génération (`couples`) et frères et sœurs
+ * (`siblings`).
+ * Parcours depuis le personnage le plus relié, dans les deux sens : un enfant est un cran sous son parent, un neveu
+ * sous son oncle, un frère, un cousin ou un conjoint au même niveau. Ainsi un parent sans ascendant connu (le conjoint
+ * qui rejoint la famille) se place à la génération de ses enfants moins un, pas en haut. Les liens qui ne disent rien
+ * des générations (belle-famille, famille éloignée, rôles non précisés) ne servent qu'à rattacher, au même niveau,
+ * un personnage autrement isolé.
+ */
+function familyGenerations(members, link, spouses) {
+  const inFamily = new Set(members);
+  const strong = new Map(members.map((id) => [id, []])); // personnage → [[voisin, écart]]
+  const weak = new Map(members.map((id) => [id, []]));
+  const descent = [];
+  const siblings = []; // frères et sœurs, jumeaux : côte à côte dans leur génération
+  for (const a of members) {
+    for (const b of members) {
+      const l = b > a && link(a, b);
+      if (!l) continue;
+      const key = relationNature(l.relation_type)?.key;
+      const gap = GENERATION_GAP[key];
+      const oriented = gap > 0;
+      if (gap === undefined || (oriented && l.lead_id == null)) {
+        weak.get(a).push(b);
+        weak.get(b).push(a);
+        continue;
+      }
+      const [x, y] = oriented && l.lead_id !== a ? [b, a] : [a, b]; // x : l'aîné
+      strong.get(x).push([y, gap]);
+      strong.get(y).push([x, -gap]);
+      if (DESCENT[key]) descent.push([x, y, gap]);
+      if (key === 'siblings' || key === 'twins') siblings.push([a, b]);
+    }
+    for (const b of spouses(a)) {
+      if (!inFamily.has(b)) continue;
+      strong.get(a).push([b, 0]);
+      strong.get(b).push([a, 0]);
+    }
+  }
+
+  const gen = new Map();
+  const spread = (start) => {
+    const todo = [start];
+    while (todo.length) {
+      const x = todo.shift();
+      for (const [y, gap] of strong.get(x)) {
+        if (gen.has(y)) continue; // données contradictoires : la première génération trouvée l'emporte
+        gen.set(y, gen.get(x) + gap);
+        todo.push(y);
+      }
+    }
+  };
+  const byLinks = [...members].sort((a, b) => strong.get(b).length - strong.get(a).length || a - b);
+  gen.set(byLinks[0], 0);
+  spread(byLinks[0]);
+  while (gen.size < members.length) {
+    // Rattaché par un lien qui ne dit rien des générations : au niveau de ce proche ; sinon (cas improbable), en haut
+    const next = byLinks.find((id) => !gen.has(id) && weak.get(id).some((y) => gen.has(y))) ?? byLinks.find((id) => !gen.has(id));
+    const anchor = weak.get(next).find((y) => gen.has(y));
+    gen.set(next, anchor != null ? gen.get(anchor) : Math.min(...gen.values()));
+    spread(next);
+  }
+
+  const min = Math.min(...gen.values());
+  const generations = new Map([...gen].map(([id, g]) => [id, g - min]));
+  const span = Math.max(...generations.values()) + 1;
+  const couples = members.flatMap((x) => spouses(x).filter((y) => y > x && inFamily.has(y) && generations.get(y) === generations.get(x)).map((y) => [x, y]));
+  return { generations, span, descent, couples, siblings };
 }
 
 export { pairKey };

@@ -51,25 +51,30 @@ function dynamicSentence(d, byId) {
       const holder = l?.lead_id != null && relationNature(l.relation_type)?.key === 'hold' ? l.lead_id : null;
       return holder ? `${n(holder)} a de l’emprise sur ${n(holder === a ? b : a)}.` : `Entre ${n(a)} et ${n(b)}, l’amour fait du mal.`;
     }
-    case 'lineage': {
+    case 'lineage':
+    case 'family': {
       const columns = [...Array(d.span).keys()].map((g) => list(d.members.filter((id) => d.generations.get(id) === g).map(n)));
-      return `${d.span} générations : ${columns.join(', puis ')}.`;
+      const family = d.familyName ? `La famille ${d.familyName}` : 'Une famille';
+      if (d.span === 1) return `${family} : ${all}.`;
+      return `${family}, sur ${d.span} générations : ${columns.join(', puis ')}.`;
     }
     case 'challenged':
       return `Au sein de « ${d.group.name} », ${list(d.challenges.map((c) => `${n(c.rebel)} (${c.rebelRole}) conteste ${n(c.chief)} (${c.chiefRole})`))}.`;
-    case 'double-agent':
-      return `${n(d.focus)} est membre de « ${d.groups[0].name} » et de « ${d.groups[1].name} », en conflit (${tensionsText(d, n)}).`;
-    case 'defector':
-      return `${n(d.focus)} a quitté « ${d.groups[0].name} » pour « ${d.groups[1].name} », en conflit avec lui (${tensionsText(d, n)}).`;
+    case 'double-agent': {
+      const agents = d.agents.map(n);
+      return `${list(agents)} ${plural(agents, 'est membre', 'sont membres')} de « ${d.groups[0].name} » et de « ${d.groups[1].name} », en conflit (${tensionsText(d, n)}).`;
+    }
+    case 'defector': {
+      const agents = d.agents.map(n);
+      return `${list(agents)} ${plural(agents, 'a quitté', 'ont quitté')} « ${d.groups[0].name} » pour « ${d.groups[1].name} », en conflit avec lui (${tensionsText(d, n)}).`;
+    }
     case 'explosive': {
       const tensions = d.links.filter((l) => l.link.sign < 0).map((l) => `${n(l.a)} et ${n(l.b)}`);
       return `À « ${d.place.name} », ${list(tensions)} se trouvent en ce moment au même endroit, et s’opposent.`;
     }
-    case 'family':
-      return `${all} forment une famille.`;
     case 'family-feud': {
       const tensions = d.links.filter((l) => l.link.sign < 0).map((l) => `${n(l.a)} et ${n(l.b)}`);
-      return `Au sein de la famille (${all}), ${list(tensions)} s’opposent.`;
+      return `Au sein de la famille ${d.familyName || `(${all})`}, ${list(tensions)} s’opposent.`;
     }
     case 'hub':
       return `${n(d.focus)} est lié·e positivement à ${list(others)} (hors famille) : un point de rencontre.`;
@@ -93,6 +98,10 @@ const SIGN = { 1: { key: 'positive', symbol: '+' }, '-1': { key: 'negative', sym
 
 // Zone occupée par les personnages, en % de la carte (marges pour les avatars et les prénoms)
 const AREA = { x: [12, 88], y: [14, 78] };
+// Familles : écart maximal entre deux voisins d'une même génération, en % de la largeur
+const MAX_SLOT = 34;
+// Familles : zone des rangées (générations), en % de la hauteur (la carte grandit avec elles)
+const GENERATION_Y = [12, 84];
 // Disposition en étoile : toute la hauteur, pour allonger le fil entre le pivot et le personnage du bas
 const STAR_AREA = { x: [12, 88], y: [14, 86] };
 
@@ -133,46 +142,98 @@ function layout(members, focus, pair, { offset = 0, area = AREA, linked = () => 
 }
 
 /**
- * Lignée, comme un arbre généalogique couché : une colonne par génération (la plus ancienne à gauche ; la carte est
- * plus large que haute). Dans chaque colonne, les personnages suivent leurs parents (moyenne de leurs places dans la
- * colonne précédente) et les deux membres d'un couple sont l'un juste sous l'autre.
+ * Famille ou lignée, comme un arbre généalogique : une rangée par génération, la plus ancienne en haut (la carte
+ * s'allonge avec les générations). Dans chaque rangée :
+ * - les deux membres d'un couple sont côte à côte ;
+ * - les frères et sœurs (ou jumeaux) se suivent, leurs conjoints à l'extérieur (« Tsuyo, Misana | Nei, Kaiyko » :
+ *   Misana et Nei, frère et sœur, au milieu) ;
+ * - les familles suivent leurs parents (moyenne de leurs places dans la rangée du dessus).
  */
-function generationLayout({ generations, span, descent = [], couples = [] }) {
+function generationLayout({ generations, span, descent = [], couples = [], siblings = [] }) {
   const rows = [...Array(span).keys()].map((g) => [...generations].filter(([, gen]) => gen === g).map(([id]) => id));
   const partner = new Map(couples.flatMap(([a, b]) => [[a, b], [b, a]]));
+  const siblingsOf = new Map();
+  for (const [a, b] of siblings) {
+    siblingsOf.set(a, [...(siblingsOf.get(a) || []), b]);
+    siblingsOf.set(b, [...(siblingsOf.get(b) || []), a]);
+  }
+  const areSiblings = (a, b) => siblingsOf.get(a)?.includes(b);
   const place = new Map(); // personnage → place dans sa rangée
   rows.forEach((row) => {
-    // Au niveau de ses parents : moyenne de leurs places (sans parent placé : à la suite, dans l'ordre de la colonne)
+    // Au niveau de ses parents : moyenne de leurs places (sans parent placé : à la suite, dans l'ordre de la rangée)
     const key = (id, i) => {
       const parents = descent.filter(([, child]) => child === id).map(([parent]) => place.get(parent)).filter((v) => v != null);
       return parents.length ? parents.reduce((a, b) => a + b, 0) / parents.length : 1000 + i;
     };
     const keys = new Map(row.map((id, i) => [id, key(id, i)]));
-    // Un couple suit le membre de la lignée (celui qui a des parents placés), son conjoint juste à côté
-    for (const id of row) if (keys.get(id) >= 1000 && partner.has(id) && keys.get(partner.get(id)) < 1000) keys.set(id, keys.get(partner.get(id)) + 0.01);
-    row.sort((a, b) => keys.get(a) - keys.get(b));
-    const ordered = [];
+    // Unités : un couple ou un personnage seul ; place : celle du membre qui a des parents placés
+    const units = [];
     for (const id of row) {
-      if (ordered.includes(id)) continue;
-      ordered.push(id);
+      if (units.some((u) => u.includes(id))) continue;
       const p = partner.get(id);
-      if (p != null && row.includes(p) && !ordered.includes(p)) ordered.push(p);
+      units.push(p != null && row.includes(p) ? [id, p] : [id]);
     }
-    row.splice(0, row.length, ...ordered);
+    const unitKey = (u) => Math.min(...u.map((id) => keys.get(id)));
+    units.sort((a, b) => unitKey(a) - unitKey(b));
+    // Chaîne : après une unité, de préférence celle d'un frère ou d'une sœur
+    const linked = (u, v) => u.some((a) => v.some((b) => areSiblings(a, b)));
+    const ordered = [];
+    const rest = [...units];
+    while (rest.length) {
+      const last = ordered.at(-1);
+      const i = last ? Math.max(0, rest.findIndex((u) => linked(last, u))) : 0;
+      ordered.push(...rest.splice(i, 1));
+    }
+    // Couples tournés : le membre lié à l'unité voisine de ce côté (frère, sœur) se place de son côté
+    ordered.forEach((u, i) => {
+      if (u.length < 2) return;
+      const [prev, next] = [ordered[i - 1], ordered[i + 1]];
+      const facesPrev = (id) => prev?.some((o) => areSiblings(id, o));
+      const facesNext = (id) => next?.some((o) => areSiblings(id, o));
+      if (facesPrev(u[1]) || (!facesPrev(u[0]) && facesNext(u[0]))) u.reverse();
+    });
+    row.splice(0, row.length, ...ordered.flat());
     row.forEach((id, i) => place.set(id, i - (row.length - 1) / 2));
   });
-  // Colonnes réparties sur la largeur ; dans une colonne, les personnages répartis sur la hauteur
+  // Rangées réparties sur la hauteur. Dans une rangée : chacun sous ses parents (milieu de leurs places), ses frères et
+  // sœurs et son conjoint à côté, avec un écart constant entre voisins (sans dépasser la carte)
+  const widest = Math.max(...rows.map((r) => r.length));
+  const [lo, hi] = AREA.x;
+  const slot = widest > 1 ? Math.min(MAX_SLOT, (hi - lo) / (widest - 1)) : 0;
   const positions = new Map();
-  rows.forEach((column, g) => {
-    const x = span === 1 ? 50 : AREA.x[0] + ((AREA.x[1] - AREA.x[0]) * g) / (span - 1);
-    const y = (i) => (column.length === 1 ? (AREA.y[0] + AREA.y[1]) / 2 : AREA.y[0] + ((AREA.y[1] - AREA.y[0]) * i) / (column.length - 1));
-    column.forEach((id, i) => positions.set(id, { x, y: y(i) }));
+  rows.forEach((row, g) => {
+    const y = span === 1 ? 50 : GENERATION_Y[0] + ((GENERATION_Y[1] - GENERATION_Y[0]) * g) / (span - 1);
+    const parentsX = (id) => {
+      const xs = descent.filter(([, child]) => child === id).map(([parent]) => positions.get(parent)?.x).filter((v) => v != null);
+      return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+    };
+    // Place voulue : sous ses parents ; sans parents placés (conjoint venu d'ailleurs), celle de son voisin
+    const wanted = row.map(parentsX);
+    for (let pass = 0; pass < 2; pass++) {
+      row.forEach((id, i) => {
+        if (wanted[i] == null) wanted[i] = (partner.get(id) === row[i - 1] || areSiblings(id, row[i - 1]) ? wanted[i - 1] : null) ?? wanted[i + 1] ?? (pass ? wanted[i - 1] : null);
+      });
+    }
+    // Personnages qui veulent la même place (frères et sœurs, couple) : centrés sur elle
+    const x = row.map(() => 0);
+    for (let i = 0; i < row.length; ) {
+      let j = i;
+      while (j + 1 < row.length && wanted[j + 1] === wanted[i]) j++;
+      const center = wanted[i] ?? 50;
+      for (let k = i; k <= j; k++) x[k] = center + (k - i - (j - i) / 2) * slot;
+      i = j + 1;
+    }
+    // Sans chevauchement, puis dans la carte
+    for (let i = 1; i < x.length; i++) x[i] = Math.max(x[i], x[i - 1] + slot);
+    const overflow = x.at(-1) - hi;
+    if (overflow > 0) for (let i = 0; i < x.length; i++) x[i] -= overflow;
+    for (let i = x.length - 2; i >= 0; i--) x[i] = Math.min(x[i], x[i + 1] - slot);
+    const underflow = lo - x[0];
+    if (underflow > 0) for (let i = 0; i < x.length; i++) x[i] += underflow;
+    row.forEach((id, i) => positions.set(id, { x: x[i], y }));
   });
   return positions;
 }
-
-/** Nombre de personnages de la génération la plus nombreuse d'une lignée. */
-const tallestGeneration = (generations) => Math.max(...[...generations.values()].reduce((m, g) => m.set(g, (m.get(g) || 0) + 1), new Map()).values());
 
 /**
  * Pivot lié à 3 personnages ou plus (ennemi commun, triangle amoureux, mentor…) : au centre, les autres en cercle
@@ -242,7 +303,9 @@ function LinkDetails({ a, b, link, byId }) {
 export function DynamicCard({ universe, dynamic: d, byId, compact = false }) {
   const type = dynamicType(d.type);
   const linked = (x, y) => d.links.some(({ a, b }) => (a === x && b === y) || (a === y && b === x));
-  const positions = d.generations
+  // Famille ou lignée sur plusieurs générations : en colonnes (une seule génération : en cercle, comme les autres)
+  const byGeneration = d.generations && d.span > 1;
+  const positions = byGeneration
     ? generationLayout(d)
     : d.focus != null && !d.pair && d.members.length >= 4
       ? starLayout(d.members, d.focus)
@@ -266,11 +329,15 @@ export function DynamicCard({ universe, dynamic: d, byId, compact = false }) {
         >
           {type.label}
         </Tooltip>
-        {(d.group || d.groups || d.place) && <span className={styles.group}>{d.group?.name || d.place?.name || d.groups.map((g) => g.name).join(' / ')}</span>}
+        {d.familyName ? (
+          <span className={styles.group}>Famille {d.familyName}</span>
+        ) : (
+          (d.group || d.groups || d.place) && <span className={styles.group}>{d.group?.name || d.place?.name || d.groups.map((g) => g.name).join(' / ')}</span>
+        )}
       </header>
 
-      {/* Lignée : plus haute selon sa colonne (génération) la plus remplie, environ 4,5rem par personnage */}
-      <div className={styles.map} style={d.generations ? { '--map-height': `${Math.max(compact ? 8 : 12, (tallestGeneration(d.generations) + 1) * (compact ? 3.5 : 4.5))}rem` } : undefined}>
+      {/* Famille, lignée : plus haute selon son nombre de générations (rangées), environ 6rem par génération */}
+      <div className={styles.map} style={byGeneration ? { '--map-height': `${Math.max(compact ? 8 : 12, d.span * (compact ? 4.5 : 6))}rem` } : undefined}>
         {/* Fils entre les personnages (repère 100 × 100, étiré à la taille de la carte) */}
         <svg className={styles.wires} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           {d.links.map(({ a, b, link }) => {
@@ -304,7 +371,7 @@ export function DynamicCard({ universe, dynamic: d, byId, compact = false }) {
             <Link
               key={id}
               to={universePath(universe, `personnages/${id}`)}
-              className={cx(styles.node, id === d.focus && styles.focus)}
+              className={cx(styles.node, (id === d.focus || d.agents?.includes(id)) && styles.focus)}
               style={{ left: `${x}%`, top: `${y}%` }}
               title={characterName(c)}
             >

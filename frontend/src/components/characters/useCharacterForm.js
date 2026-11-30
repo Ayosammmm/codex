@@ -54,7 +54,8 @@ const toNullableId = (v) => (v === '' || v == null ? null : Number(v));
 /**
  * État du formulaire de personnage. `images.avatar` / `images.background` : File (nouvelle image) | null (retirée) | absent.
  * `toSubmit(modules, universeId, { form })` n'envoie pas les données des modules désactivés, pour ne pas les effacer ;
- * `form: true` (autre forme du personnage) : sans les données communes à toutes les formes (groupes, lieux, relations).
+ * `form: true` (autre forme du personnage) : sans les données communes à toutes les formes (groupes, lieux, relations) ;
+ * `extraRelations` : lignes de relation ajoutées à celles du formulaire (liens de famille, voir FamilyDialog).
  */
 export function useCharacterForm(character) {
   const initial = useMemo(() => toFormState(character), [character]);
@@ -86,7 +87,7 @@ export function useCharacterForm(character) {
     return errors;
   };
 
-  const toSubmit = (modules, universeId, { form: isForm = false } = {}) => {
+  const toSubmit = (modules, universeId, { form: isForm = false, extraRelations = [] } = {}) => {
     const values = {
       universe_id: universeId,
       firstname: form.firstname.trim(),
@@ -109,7 +110,7 @@ export function useCharacterForm(character) {
     if (modules.groups) values.groups = form.groups.map(({ groupId, role, former }) => ({ groupId, role, former: Boolean(former) }));
     if (modules.species) values.specieIds = form.specieIds;
     if (modules.relations) {
-      values.relations = form.relations
+      values.relations = [...form.relations, ...extraRelations]
         .filter((r) => r.characterId && r.relationType.trim())
         .map((r) => {
           const nature = relationNature(r.relationType);
