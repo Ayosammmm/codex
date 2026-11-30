@@ -177,7 +177,8 @@ function mergeOverlapping(sets, overlap) {
  * Renvoie [{ key, type, members: [ids], focus?: id, pair?: [id, id], links: [{ a, b, link }] }] :
  * `focus` : personnage pivot ; `pair` : deux personnages placés en bas de la carte (opposants, ou amoureux contrariés) ;
  * `loves` : [amoureux, aimé] (amours en cascade) ; `group` / `groups` : groupe(s) concerné(s) ; `place` : lieu ;
- * `generations` : Map(personnage → génération, 0 = la plus ancienne) (lignée) ; `tensions` : [[a, b]] entre deux groupes ;
+ * `generations` : Map(personnage → génération, 0 = la plus ancienne), `descent` : [aîné, descendant, écart],
+ *   `couples` : [a, b] (lignée) ; `tensions` : [[a, b]] entre deux groupes ;
  * `challenges` : [{ chief, rebel, chiefRole, rebelRole }] (hiérarchie contestée).
  * `positions` (facultatif, voir useCharacterPositions) et `places` : pour les réunions explosives.
  */
@@ -330,7 +331,14 @@ export function detectDynamics(characters, groups = [], { positions = null, plac
     }
     const min = Math.min(...gen.values());
     const span = Math.max(...gen.values()) - min + 1;
-    if (span >= LINEAGE_MIN) add('lineage', members, { generations: new Map([...gen].map(([id, g]) => [id, g - min])), span });
+    if (span < LINEAGE_MIN) continue;
+    // Conjoints (lien amoureux actuel et positif) des membres : à la même génération, à côté de leur partenaire
+    for (const x of members) {
+      for (const [y, l] of graph.get(x)) if (!gen.has(y) && isRomantic(l) && l.sign > 0) gen.set(y, gen.get(x));
+    }
+    const generations = new Map([...gen].map(([id, g]) => [id, g - min]));
+    const couples = [...gen.keys()].flatMap((x) => [...graph.get(x)].filter(([y, l]) => y > x && generations.get(y) === generations.get(x) && isRomantic(l) && l.sign > 0).map(([y]) => [x, y]));
+    add('lineage', [...gen.keys()], { generations, span, descent: descent.filter(([x]) => gen.has(x)), couples });
   }
 
   // --- Rassembleurs : beaucoup de liens positifs hors famille, vers des personnages qui ne forment pas déjà une seule bande
@@ -425,8 +433,8 @@ export function detectDynamics(characters, groups = [], { positions = null, plac
   const shown = found.filter((d) => {
     if (d.type === 'common-enemy') return !covers(['black-sheep'], d, true);
     if (d.type === 'outcast') return !covers(['conflict', 'common-enemy', 'black-sheep'], d, false);
-    // Famille qui n'est que la lignée (mêmes personnages) : la lignée la montre déjà, par générations
-    if (d.type === 'family') return !found.some((o) => o.type === 'lineage' && o.members.length === d.members.length && covers(['lineage'], d, false));
+    // Famille tout entière dans une lignée : la lignée la montre déjà, par générations
+    if (d.type === 'family') return !covers(['lineage'], d, false);
     // Trio ou bande tout entier dans une même famille : la famille le montre déjà
     if (d.type === 'trio' || d.type === 'band') return !covers(['family'], d, false);
     return true;

@@ -133,21 +133,46 @@ function layout(members, focus, pair, { offset = 0, area = AREA, linked = () => 
 }
 
 /**
- * Lignée : une colonne par génération, de la plus ancienne (à gauche) à la plus récente (à droite) ;
- * la carte est plus large que haute, les générations y ont la place de respirer.
+ * Lignée, comme un arbre généalogique couché : une colonne par génération (la plus ancienne à gauche ; la carte est
+ * plus large que haute). Dans chaque colonne, les personnages suivent leurs parents (moyenne de leurs places dans la
+ * colonne précédente) et les deux membres d'un couple sont l'un juste sous l'autre.
  */
-function generationLayout(generations, span) {
-  const columns = [...Array(span).keys()].map((g) => [...generations].filter(([, gen]) => gen === g).map(([id]) => id));
+function generationLayout({ generations, span, descent = [], couples = [] }) {
+  const rows = [...Array(span).keys()].map((g) => [...generations].filter(([, gen]) => gen === g).map(([id]) => id));
+  const partner = new Map(couples.flatMap(([a, b]) => [[a, b], [b, a]]));
+  const place = new Map(); // personnage → place dans sa rangée
+  rows.forEach((row) => {
+    // Au niveau de ses parents : moyenne de leurs places (sans parent placé : à la suite, dans l'ordre de la colonne)
+    const key = (id, i) => {
+      const parents = descent.filter(([, child]) => child === id).map(([parent]) => place.get(parent)).filter((v) => v != null);
+      return parents.length ? parents.reduce((a, b) => a + b, 0) / parents.length : 1000 + i;
+    };
+    const keys = new Map(row.map((id, i) => [id, key(id, i)]));
+    // Un couple suit le membre de la lignée (celui qui a des parents placés), son conjoint juste à côté
+    for (const id of row) if (keys.get(id) >= 1000 && partner.has(id) && keys.get(partner.get(id)) < 1000) keys.set(id, keys.get(partner.get(id)) + 0.01);
+    row.sort((a, b) => keys.get(a) - keys.get(b));
+    const ordered = [];
+    for (const id of row) {
+      if (ordered.includes(id)) continue;
+      ordered.push(id);
+      const p = partner.get(id);
+      if (p != null && row.includes(p) && !ordered.includes(p)) ordered.push(p);
+    }
+    row.splice(0, row.length, ...ordered);
+    row.forEach((id, i) => place.set(id, i - (row.length - 1) / 2));
+  });
+  // Colonnes réparties sur la largeur ; dans une colonne, les personnages répartis sur la hauteur
   const positions = new Map();
-  columns.forEach((column, g) => {
+  rows.forEach((column, g) => {
     const x = span === 1 ? 50 : AREA.x[0] + ((AREA.x[1] - AREA.x[0]) * g) / (span - 1);
-    column.forEach((id, i) => {
-      const y = column.length === 1 ? (AREA.y[0] + AREA.y[1]) / 2 : AREA.y[0] + ((AREA.y[1] - AREA.y[0]) * i) / (column.length - 1);
-      positions.set(id, { x, y });
-    });
+    const y = (i) => (column.length === 1 ? (AREA.y[0] + AREA.y[1]) / 2 : AREA.y[0] + ((AREA.y[1] - AREA.y[0]) * i) / (column.length - 1));
+    column.forEach((id, i) => positions.set(id, { x, y: y(i) }));
   });
   return positions;
 }
+
+/** Nombre de personnages de la génération la plus nombreuse d'une lignée. */
+const tallestGeneration = (generations) => Math.max(...[...generations.values()].reduce((m, g) => m.set(g, (m.get(g) || 0) + 1), new Map()).values());
 
 /**
  * Pivot lié à 3 personnages ou plus (ennemi commun, triangle amoureux, mentor…) : au centre, les autres en cercle
@@ -218,7 +243,7 @@ export function DynamicCard({ universe, dynamic: d, byId, compact = false }) {
   const type = dynamicType(d.type);
   const linked = (x, y) => d.links.some(({ a, b }) => (a === x && b === y) || (a === y && b === x));
   const positions = d.generations
-    ? generationLayout(d.generations, d.span)
+    ? generationLayout(d)
     : d.focus != null && !d.pair && d.members.length >= 4
       ? starLayout(d.members, d.focus)
       : layout(d.members, d.focus, d.pair, { linked });
@@ -244,7 +269,8 @@ export function DynamicCard({ universe, dynamic: d, byId, compact = false }) {
         {(d.group || d.groups || d.place) && <span className={styles.group}>{d.group?.name || d.place?.name || d.groups.map((g) => g.name).join(' / ')}</span>}
       </header>
 
-      <div className={styles.map}>
+      {/* Lignée : plus haute selon sa colonne (génération) la plus remplie, environ 4,5rem par personnage */}
+      <div className={styles.map} style={d.generations ? { '--map-height': `${Math.max(compact ? 8 : 12, (tallestGeneration(d.generations) + 1) * (compact ? 3.5 : 4.5))}rem` } : undefined}>
         {/* Fils entre les personnages (repère 100 × 100, étiré à la taille de la carte) */}
         <svg className={styles.wires} viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
           {d.links.map(({ a, b, link }) => {

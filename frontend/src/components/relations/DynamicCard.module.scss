@@ -58,12 +58,12 @@
 // --- Carte des relations -------------------------------------------------------
 .map {
   position: relative;
-  height: 12rem;
+  height: var(--map-height, 12rem);
   margin: space(1) space(4) space(3);
 }
 
 .compact .map {
-  height: 8rem;
+  height: var(--map-height, 8rem);
   margin: 0 space(3) space(1);
 }
 
