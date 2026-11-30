@@ -320,8 +320,9 @@ const importUniverse = async (data, { readFile, name, transaction: outerTransact
     throw error;
   }
 
-  const written = [];
-  const copyFile = makeFileCopier(readFile, written);
+  // Fichiers copiés par la tentative en cours (supprimés si elle échoue)
+  let written = [];
+  let copyFile = makeFileCopier(readFile, written);
 
   const run = async (transaction) => {
     const universe = await Univers.create(sanitizeUniverseData(data.universe, copyFile, name), { transaction });
@@ -423,12 +424,49 @@ const importUniverse = async (data, { readFile, name, transaction: outerTransact
     return universe;
   };
 
-  try {
-    return outerTransaction ? await run(outerTransaction) : await sequelize.transaction(run);
-  } catch (error) {
-    written.forEach(unlinkQuietly);
-    throw error;
+  // Transaction externe : l'appelant la gère (pas de relance possible ici)
+  if (outerTransaction) {
+    try {
+      return await run(outerTransaction);
+    } catch (error) {
+      written.forEach(unlinkQuietly);
+      throw error;
+    }
   }
+
+  // Un import (ou une duplication) à la fois, relancé si MySQL signale un interblocage avec une autre transaction
+  return oneAtATime(async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await sequelize.transaction(run);
+      } catch (error) {
+        written.forEach(unlinkQuietly);
+        if (!isDeadlock(error) || attempt >= MAX_ATTEMPTS) throw error;
+        console.warn(`Import d'univers : interblocage MySQL, nouvelle tentative (${attempt + 1}/${MAX_ATTEMPTS})`);
+        await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
+        written = [];
+        copyFile = makeFileCopier(readFile, written);
+      }
+    }
+  });
+};
+
+// --- Robustesse des imports ---------------------------------------------------------
+
+const MAX_ATTEMPTS = 3;
+
+/** Interblocage ou attente de verrou dépassée (MySQL : « try restarting transaction »). */
+const isDeadlock = (error) => {
+  const code = error?.parent?.code || error?.original?.code || error?.code;
+  return code === 'ER_LOCK_DEADLOCK' || code === 'ER_LOCK_WAIT_TIMEOUT';
+};
+
+/** File d'attente : les imports et duplications d'univers s'exécutent l'un après l'autre (même serveur). */
+let queue = Promise.resolve();
+const oneAtATime = (task) => {
+  const result = queue.then(task, task);
+  queue = result.catch(() => {});
+  return result;
 };
 
 /** Importe un ancien export JSON (images embarquées en data URL). */
