@@ -101,6 +101,7 @@ import {
   Monitor as LucideMonitor,
   Moon as LucideMoon,
   Music as LucideMusic,
+  Focus as LucideFocus,
   Network as LucideNetwork,
   Pause as LucidePause,
   PawPrint as LucidePawPrint,
@@ -342,6 +343,7 @@ export const Minus = themed('Minus', LucideMinus);
 export const Monitor = themed('Monitor', LucideMonitor);
 export const Moon = themed('Moon', LucideMoon);
 export const Music = themed('Music', LucideMusic);
+export const Focus = themed('Focus', LucideFocus);
 export const Network = themed('Network', LucideNetwork);
 export const Pause = themed('Pause', LucidePause);
 export const PawPrint = themed('PawPrint', LucidePawPrint);

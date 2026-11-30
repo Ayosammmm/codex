@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Link, useOutletContext } from 'react-router';
-import { CircleAlert, CircleHelp, HeartHandshake } from '@/components/ui/icons';
+import { Link, useOutletContext, useSearchParams } from 'react-router';
+import { CircleAlert, CircleHelp, HeartHandshake, LayoutGrid, Network } from '@/components/ui/icons';
+import { Segmented } from '@/components/ui/Segmented';
+import { RelationsGraph } from '@/components/relations/RelationsGraph';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { useEntityList } from '@/api/queries';
 import { getModulesState, isModuleEnabled } from '@/config/modules';
@@ -14,9 +16,15 @@ import list from '../ListPage.module.scss';
 import styles from './DynamicsPage.module.scss';
 import { useCharacterPositions } from '@/api/roleplay';
 
+const VIEWS = [
+  { value: 'dynamiques', label: 'Dynamiques', icon: LayoutGrid },
+  { value: 'carte', label: 'Carte des relations', icon: Network },
+];
+
 /**
  * Dynamiques de groupe repérées dans les relations de l'univers : triangles amoureux,
  * bandes et trios soudés, amis des deux camps, ennemis communs, conflits, conflits dans un groupe.
+ * Seconde vue (?vue=carte) : la carte de toutes les relations, à la manière de la vue graphe d'Obsidian.
  */
 export default function DynamicsPage() {
   const { universe } = useOutletContext();
@@ -28,6 +36,18 @@ export default function DynamicsPage() {
   const positions = useCharacterPositions(universe.id, { enabled: roleplayOn });
   const places = useEntityList('places', universe.id, { enabled: roleplayOn });
   const [type, setType] = useState('');
+  const [params, setParams] = useSearchParams();
+  const view = params.get('vue') === 'carte' ? 'carte' : 'dynamiques';
+  const setView = (value) =>
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        if (value === 'carte') next.set('vue', 'carte');
+        else next.delete('vue');
+        return next;
+      },
+      { replace: true },
+    );
 
   const { dynamics, byId, relationCount } = useMemo(() => {
     const chars = characters.data || [];
@@ -66,6 +86,7 @@ export default function DynamicsPage() {
             {characters.data ? `${plural(dynamics.length, 'dynamique')} repérée${dynamics.length > 1 ? 's' : ''} dans ${plural(relationCount, 'relation')}` : '…'}
           </p>
         </div>
+        <Segmented label="Affichage" options={VIEWS} value={view} onChange={setView} />
       </header>
 
       {characters.isPending ? (
@@ -74,6 +95,8 @@ export default function DynamicsPage() {
         <EmptyState icon={CircleAlert} title="Impossible de charger les personnages" action={<Button onClick={() => characters.refetch()}>Réessayer</Button>}>
           {characters.error.message}
         </EmptyState>
+      ) : view === 'carte' && relationCount > 0 ? (
+        <RelationsGraph universe={universe} characters={characters.data} />
       ) : dynamics.length === 0 ? (
         <EmptyState
           icon={HeartHandshake}

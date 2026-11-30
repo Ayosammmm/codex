@@ -1,0 +1,238 @@
+@use '@/styles/mixins' as *;
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: space(3);
+}
+
+// Carte : toute la largeur, hauteur limitée pour laisser défiler la page sur mobile
+.map {
+  @include card(var(--r-lg));
+  position: relative;
+  height: min(72vh, 46rem);
+  min-height: 22rem;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at center, color-mix(in oklab, var(--primary) 8%, transparent), transparent 70%),
+    var(--surface);
+}
+
+.svg {
+  display: block;
+  touch-action: none; // déplacement et zoom gérés par la carte
+  cursor: grab;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+// --- Fils ---
+.link {
+  stroke-linecap: round;
+  transition: opacity 0.15s;
+}
+
+.positive {
+  stroke: #22c55e;
+  stroke-opacity: 0.55;
+}
+
+.negative {
+  stroke: #ef4444;
+  stroke-opacity: 0.6;
+  stroke-dasharray: 6 4;
+}
+
+.neutral {
+  stroke: var(--border-strong);
+  stroke-opacity: 0.7;
+  stroke-dasharray: 2 4;
+}
+
+.lit {
+  stroke-opacity: 1;
+}
+
+.dimmed {
+  opacity: 0.12;
+}
+
+// --- Personnages ---
+.node {
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.ring {
+  fill: var(--surface);
+  stroke: color-mix(in oklab, var(--ring, var(--border-strong)) 80%, transparent);
+  stroke-width: 2;
+  transition: stroke 0.15s;
+}
+
+.hovered .ring {
+  stroke: var(--primary);
+  stroke-width: 3;
+}
+
+.initialsBg {
+  fill: color-mix(in oklab, hsl(var(--hue) 45% 50%) 35%, var(--surface-2));
+}
+
+.initials {
+  fill: var(--fg);
+  font-family: var(--font-title);
+  font-weight: 600;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.label {
+  fill: var(--fg);
+  font-weight: 500;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+// --- Points des fils : bordure à la couleur de l'archétype, signe du lien ---
+.knot {
+  cursor: help;
+  transition: opacity 0.15s;
+
+  circle {
+    fill: var(--surface);
+    stroke: var(--category, var(--border-strong));
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
+  }
+
+  text {
+    font-weight: 700;
+    text-anchor: middle;
+    pointer-events: none;
+  }
+}
+
+.knot-positive text {
+  fill: #16a34a;
+}
+
+.knot-negative text {
+  fill: #dc2626;
+}
+
+.knot-neutral text {
+  fill: var(--fg-muted);
+}
+
+.knotActive circle {
+  stroke-width: 3;
+}
+
+// Détail de la relation, au-dessus du point
+.tip {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(20rem, calc(100% - 2rem));
+  padding: space(1.5) space(2.5);
+  border: var(--border-w, 1px) solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  box-shadow: var(--elev-lg);
+  font-size: 0.8125rem;
+  transform: translate(-50%, calc(-100% - 12px));
+  pointer-events: none;
+
+  span {
+    color: var(--fg-muted);
+  }
+}
+
+.tipBelow {
+  transform: translate(-50%, 12px);
+}
+
+// --- Commandes ---
+.controls {
+  position: absolute;
+  top: space(2);
+  right: space(2);
+  display: flex;
+  flex-direction: column;
+  gap: space(1);
+  padding: space(1);
+  border: var(--border-w, 1px) solid var(--border);
+  border-radius: var(--r);
+  background: color-mix(in oklab, var(--surface) 85%, transparent);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: space(2) space(4);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: space(1) space(4);
+  font-size: 0.8125rem;
+  color: var(--fg-muted);
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: space(1.5);
+  }
+}
+
+.swatch {
+  display: inline-block;
+  width: 1.25rem;
+  height: 0;
+  border-top: 2px solid;
+
+  &.positive {
+    border-color: #22c55e;
+  }
+
+  &.negative {
+    border-top-style: dashed;
+    border-color: #ef4444;
+  }
+
+  &.neutral {
+    border-top-style: dotted;
+    border-color: var(--border-strong);
+  }
+}
+
+.hint {
+  color: var(--fg-subtle);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: space(2) space(5);
+}
+
+.isolated {
+  display: inline-flex;
+  align-items: center;
+  gap: space(2);
+  font-size: 0.8125rem;
+}
