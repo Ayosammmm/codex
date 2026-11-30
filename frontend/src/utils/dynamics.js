@@ -317,27 +317,38 @@ export function detectDynamics(characters, groups = [], { positions = null, plac
     const gap = DESCENT[relationNature(l.relation_type)?.key];
     if (b > a && gap && l.lead_id != null) descent.push(l.lead_id === a ? [a, b, gap] : [b, a, gap]);
   }
+  // Conjoints (lien amoureux actuel et positif) : même génération
+  const spouses = (x) => [...graph.get(x)].filter(([, l]) => isRomantic(l) && l.sign > 0).map(([y]) => y);
   for (const members of mergeOverlapping(descent.map(([x, y]) => [x, y]), 1)) {
-    // Génération de chacun : relâchement depuis 0 (au plus un tour par lien, pas de boucle infinie)
-    const gen = new Map(members.map((id) => [id, 0]));
-    for (let pass = 0; pass < descent.length; pass++) {
-      let changed = false;
-      for (const [x, y, gap] of descent) {
-        if (!gen.has(x) || gen.get(y) >= gen.get(x) + gap) continue;
-        gen.set(y, gen.get(x) + gap);
-        changed = true;
-      }
-      if (!changed) break;
+    // Générations : parcours depuis le personnage le plus relié, dans les deux sens (un enfant est un cran sous son
+    // parent, un parent un cran au-dessus de son enfant, un conjoint au même niveau). Ainsi un parent sans ascendant
+    // connu (ex. le conjoint qui rejoint la famille) se place à la génération de ses enfants moins un, pas en haut.
+    const inLineage = new Set(members);
+    const steps = new Map(members.map((id) => [id, []])); // personnage → [[voisin, écart]]
+    for (const [x, y, gap] of descent) {
+      if (!inLineage.has(x)) continue;
+      steps.get(x).push([y, gap]);
+      steps.get(y).push([x, -gap]);
     }
+    for (const x of members) for (const y of spouses(x)) if (inLineage.has(y)) steps.get(x).push([y, 0]);
+    const startAt = [...members].sort((a, b) => steps.get(b).length - steps.get(a).length || a - b)[0];
+    const gen = new Map([[startAt, 0]]);
+    const todo = [startAt];
+    while (todo.length) {
+      const x = todo.shift();
+      for (const [y, gap] of steps.get(x)) {
+        if (gen.has(y)) continue; // données contradictoires : la première génération trouvée l'emporte
+        gen.set(y, gen.get(x) + gap);
+        todo.push(y);
+      }
+    }
+    // Conjoints extérieurs à la lignée (sans lien de filiation) : à côté de leur partenaire
+    for (const x of members) for (const y of spouses(x)) if (!gen.has(y)) gen.set(y, gen.get(x));
     const min = Math.min(...gen.values());
     const span = Math.max(...gen.values()) - min + 1;
     if (span < LINEAGE_MIN) continue;
-    // Conjoints (lien amoureux actuel et positif) des membres : à la même génération, à côté de leur partenaire
-    for (const x of members) {
-      for (const [y, l] of graph.get(x)) if (!gen.has(y) && isRomantic(l) && l.sign > 0) gen.set(y, gen.get(x));
-    }
     const generations = new Map([...gen].map(([id, g]) => [id, g - min]));
-    const couples = [...gen.keys()].flatMap((x) => [...graph.get(x)].filter(([y, l]) => y > x && generations.get(y) === generations.get(x) && isRomantic(l) && l.sign > 0).map(([y]) => [x, y]));
+    const couples = [...gen.keys()].flatMap((x) => spouses(x).filter((y) => y > x && generations.get(y) === generations.get(x)).map((y) => [x, y]));
     add('lineage', [...gen.keys()], { generations, span, descent: descent.filter(([x]) => gen.has(x)), couples });
   }
 
