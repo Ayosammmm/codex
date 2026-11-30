@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
-import { useNavigate } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { EditorContent, Mark, markInputRule, markPasteRule, mergeAttributes, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
@@ -18,6 +18,7 @@ import {
 import { Menu } from './Menu';
 import { cx } from './cx';
 import { transformPastedHTML } from './pasteLineBreaks';
+import { parseUniverseRef } from '@/utils/universe';
 import styles from './RichText.module.scss';
 
 // Spoilers affichés : atteignables au clavier et annoncés comme un bouton tant qu'ils sont masqués
@@ -38,9 +39,22 @@ function revealSpoiler(target) {
   return true;
 }
 
+/**
+ * Liens vers une page de l'univers courant : leur segment « <id>-<nom> » est remplacé par celui de l'URL actuelle.
+ * Les liens enregistrés (liens automatiques, voir utils/autoLink.js) gardent le nom qu'avait l'univers à leur
+ * création : après un renommage, ils mènent ainsi toujours à la bonne adresse. Liens vers un autre univers : inchangés.
+ */
+function withCurrentUniverseRef(html, ref) {
+  const id = parseUniverseRef(ref);
+  if (!id) return html;
+  return html.replace(/(href=["'])\/univers\/([^/"'?#]+)(?=[/"'?#])/g, (match, start, linkRef) =>
+    parseUniverseRef(linkRef) === id ? `${start}/univers/${ref}` : match);
+}
+
 /** Affiche du HTML venant de l'éditeur, après assainissement (les univers peuvent être importés). */
 export function RichText({ html, className }) {
   const navigate = useNavigate();
+  const { universeRef } = useParams();
   if (!html) return null;
   const onClick = (e) => {
     // Clic sur un spoiler masqué : le révèle sans suivre un éventuel lien qu'il contient
@@ -56,7 +70,7 @@ export function RichText({ html, className }) {
     // Délégation : les spoilers masqués ont role="button" et tabindex (hook DOMPurify ci-dessus)
     <div
       className={cx('rich-text', className)}
-      dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(html) }}
+      dangerouslySetInnerHTML={{ __html: withCurrentUniverseRef(DOMPurify.sanitize(html), universeRef) }}
       onClick={onClick}
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && revealSpoiler(e.target) && e.preventDefault()}
     />

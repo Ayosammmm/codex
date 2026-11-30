@@ -46,6 +46,7 @@ const EntityCollection = require('../models/EntityCollection');
 const User = require('../models/User');
 const { RpScene, RpMessage } = require('../models/Roleplay');
 const { CustomEntity, EntityMetadata, ModRecord } = require('../models/Mod');
+const { RICH_FIELDS } = require('./richLinks');
 
 const FORMAT = 'codex-universe';
 const UPLOADS_ROOT = path.resolve(__dirname, '..', 'uploads');
@@ -193,7 +194,8 @@ const makeFileCopier = (readFile, written) => (uploadPath) => {
 
 const plainUniverse = (universe) => {
   const json = universe.toJSON();
-  const out = {};
+  // `id` : seulement pour reconnaître, à l'import, les liens vers les pages de cet univers (voir remapRichLinks)
+  const out = { id: json.id };
   for (const field of [...UNIVERSE_FIELDS, ...UNIVERSE_FILES]) out[field] = json[field] ?? null;
   return out;
 };
@@ -278,6 +280,48 @@ const remapRefs = (value, idMaps) => {
   return Object.fromEntries(keys.map((k) => [k, remapRefs(value[k], idMaps)]));
 };
 
+// ---------------------------------------------------------------------------
+// Liens vers les fiches dans les textes riches (liens automatiques, voir frontend/src/utils/autoLink.js)
+// ---------------------------------------------------------------------------
+
+/** Même règle que frontend/src/utils/universe.js (slugify, universeRef). */
+const slugify = (text = '') => String(text)
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-+|-+$/g, '');
+const universeRef = (universe) => [universe.id, slugify(universe.name)].filter(Boolean).join('-');
+
+// Segment d'URL suivi d'un id de fiche → table (ex. /personnages/12, /roleplay/scenes/4, /histoires/3/episodes/7)
+const LINK_SEGMENT_TABLES = {
+  personnages: 'characters', lieux: 'places', groupes: 'groups', especes: 'species', bestiaire: 'creatures',
+  histoires: 'stories', episodes: 'episodes', evenements: 'events', scenes: 'rpScenes',
+};
+
+/** Chemin d'une page de l'univers (« /personnages/12/modifier ») avec les ids des nouvelles fiches. */
+const remapLinkPath = (subPath, idMaps) => {
+  const parts = subPath.split('/');
+  return parts.map((part, i) => {
+    if (!/^\d+$/.test(part)) return part;
+    // Entités des mods : /mods/<modId>/<chemin>/<id>
+    const table = parts[1] === 'mods' && i === 4 ? 'customEntities' : LINK_SEGMENT_TABLES[parts[i - 1]];
+    return String(idMaps[table]?.get(Number(part)) ?? part);
+  }).join('/');
+};
+
+/**
+ * HTML dont les liens vers les pages de l'univers d'origine (« /univers/<id>-<nom>/… ») mènent au nouvel univers et
+ * aux nouvelles fiches. `sourceId` inconnu (anciens exports) : tous les liens /univers/… sont considérés comme internes.
+ */
+const remapRichLinks = (html, { idMaps, sourceId, targetRef }) => {
+  if (typeof html !== 'string' || !html.includes('/univers/')) return html;
+  return html.replace(/(href=["'])\/univers\/([^/"'?#]+)([^"'?#]*)/g, (match, start, ref, subPath) => {
+    if (sourceId && Number.parseInt(ref, 10) !== Number(sourceId)) return match;
+    return `${start}/univers/${targetRef}${remapLinkPath(subPath, idMaps)}`;
+  });
+};
+
 const withoutKeys = (row, keys) => {
   const out = { ...row };
   for (const key of keys) delete out[key];
@@ -332,6 +376,7 @@ const importUniverse = async (data, { readFile, name, transaction: outerTransact
     const userIds = new Set((await User.findAll({ attributes: ['id'], raw: true, transaction })).map((u) => u.id));
 
     const withJsonRefs = [];
+    const withRichTexts = []; // textes riches pouvant contenir des liens vers les fiches
     for (const { key, model, refs = {}, selfRef, files = [], users = [], keepTimestamps, readingOrder, jsonRefs = [] } of ENTITY_TABLES) {
       const map = new Map();
       idMaps[key] = map;
@@ -357,6 +402,8 @@ const importUniverse = async (data, { readFile, name, transaction: outerTransact
         const created = await model.create({ ...values, universe_id: universe.id }, { transaction, silent: Boolean(keepTimestamps) });
         map.set(row.id, created.id);
         if (jsonRefs.length) withJsonRefs.push({ model, id: created.id, values, jsonRefs });
+        const richFields = (RICH_FIELDS[key]?.fields || []).filter((f) => typeof values[f] === 'string' && values[f].includes('/univers/'));
+        if (richFields.length) withRichTexts.push({ model, id: created.id, values, richFields });
       }
 
       for (const { oldId, oldParent } of pendingParents) {
@@ -369,6 +416,16 @@ const importUniverse = async (data, { readFile, name, transaction: outerTransact
     for (const { model, id, values, jsonRefs } of withJsonRefs) {
       const patch = Object.fromEntries(jsonRefs.map((column) => [column, remapRefs(values[column], idMaps)]));
       await model.update(patch, { where: { id }, transaction, silent: true });
+    }
+
+    // Liens vers les fiches dans les textes riches : nouvel univers et nouveaux ids
+    const linkContext = { idMaps, sourceId: data.universe.id, targetRef: universeRef(universe) };
+    for (const { model, id, values, richFields } of withRichTexts) {
+      const patch = Object.fromEntries(richFields.map((f) => [f, remapRichLinks(values[f], linkContext)]));
+      await model.update(patch, { where: { id }, transaction, silent: true });
+    }
+    if (universe.description?.includes('/univers/')) {
+      await universe.update({ description: remapRichLinks(universe.description, linkContext) }, { transaction });
     }
 
     const now = new Date();
@@ -572,4 +629,5 @@ module.exports = {
   importUniverse,
   readUploadFromDisk,
   remapRefs,
+  remapRichLinks,
 };

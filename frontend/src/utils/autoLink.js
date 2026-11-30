@@ -17,6 +17,7 @@ import { universePath } from '@/utils/universe';
  * Règles : toutes les occurrences, nom exact (majuscules comprises), mot entier ; personnages : nom complet et
  * prénom seul s'il n'est porté par aucun autre personnage. Un nom porté par plusieurs entités est ignoré (ambigu),
  * comme les noms de moins de 3 caractères. Pas de lien dans un lien existant, du code, ni vers la fiche elle-même.
+ * Un lien existant vers une fiche dont le texte est un nom connu est remis à jour (ids changés par un import…).
  */
 
 /** Champs de texte riche traités, par ressource (le serveur a la même liste : backend/services/richLinks.js). */
@@ -132,6 +133,14 @@ export function linkEntities(html, targets, selfKey = null) {
   }
 
   let changed = false;
+  // Liens existants vers une fiche (ex. textes venant d'un univers importé ou dupliqué, dont les fiches ont changé
+  // d'id) : renvoyés vers la fiche actuelle du même nom
+  for (const link of doc.body.querySelectorAll('a[href^="/univers/"]')) {
+    const target = targets.byName.get(link.textContent);
+    if (!target || target.key === selfKey || link.getAttribute('href') === target.href) continue;
+    link.setAttribute('href', target.href);
+    changed = true;
+  }
   for (const node of nodes) {
     const text = node.data;
     targets.pattern.lastIndex = 0;
