@@ -7,6 +7,7 @@
   flex-direction: column;
   gap: space(2);
   padding: space(3) space(4) space(4);
+  min-width: 0;
   border-top: 3px solid var(--dynamic);
 }
 
@@ -23,6 +24,7 @@
 
 // Type de dynamique : résumé et explication en infobulle
 .type {
+  flex-shrink: 0;
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -35,6 +37,7 @@
 
 .group {
   @include truncate;
+  min-width: 0;
   font-size: 0.75rem;
   color: var(--fg-muted);
 }

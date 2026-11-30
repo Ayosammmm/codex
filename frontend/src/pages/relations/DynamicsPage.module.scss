@@ -65,6 +65,8 @@
 
 .list {
   display: grid;
+  // minmax(0, …) : une carte ne s'élargit pas selon son contenu (noms de groupes longs, sur une ligne) au-delà de l'écran
+  grid-template-columns: minmax(0, 1fr);
   gap: space(3);
 
   // Cartes des relations côte à côte : 2, puis 3 colonnes
