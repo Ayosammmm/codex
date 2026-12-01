@@ -13,6 +13,7 @@ import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { Field, Input } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { MessageComposer } from '@/components/messages/MessageComposer';
+import { useMessageInsertion } from '@/components/messages/useMessageInsertion';
 import { AmbientSound } from '@/components/sound/AmbientSound';
 import { getModulesState, isModuleEnabled } from '@/config/modules';
 import { RpMessage } from '@/components/roleplay/RpMessage';
@@ -111,7 +112,8 @@ export default function PlaceRoleplayPage() {
   const nearBottom = useRef(true);
   const restoreFrom = useRef(null); // hauteur avant le chargement de messages plus anciens
   const lastId = messages[messages.length - 1]?.id;
-  useMarkPlaceRead(universe.id, placeId, lastId);
+  // Lu jusqu'au plus récent écrit (un message inséré plus haut a un id plus grand que le dernier du fil)
+  useMarkPlaceRead(universe.id, placeId, messages.reduce((max, m) => Math.max(max, m.id), 0) || undefined);
   const firstId = messages[0]?.id;
 
   useLayoutEffect(() => {
@@ -235,14 +237,33 @@ export default function PlaceRoleplayPage() {
 
   const send = (data) =>
     mutations.createMany.mutateAsync(data).then(
-      () => {
+      (created) => {
         nearBottom.current = true;
+        return created;
       },
       (err) => {
         toast.error(err.message);
         throw err;
       },
     );
+  const composerProps = {
+    characters: playable,
+    storageKey: `codex.rpSpeakers.${placeId}`,
+    onError: toast.error,
+    sending: mutations.createMany.isPending,
+    soundEnabled: soundOn,
+  };
+  // Insertion avant / après un message du fil (commune avec les récits d'épisodes : useMessageInsertion)
+  const insertion = useMessageInsertion({
+    charactersById,
+    composerProps,
+    enabled: canCreate && !sceneMode,
+    onSend: (sent, position) =>
+      mutations.createMany.mutateAsync({ ...sent, ...position }).catch((err) => {
+        toast.error(err.message);
+        throw err;
+      }),
+  });
 
   if (placesPending) return <Spinner label="Chargement…" />;
   if (!place) {
@@ -314,13 +335,15 @@ export default function PlaceRoleplayPage() {
                       continued={continuesMessage(visible[i - 1], m) && !m.travels?.arrivals.length && !visible[i - 1].travels?.departures.length}
                       className={scene ? styles.inScene : undefined}
                       canManage={isAdmin || m.author?.id === user?.id}
-                      onSave={(content) => mutations.update.mutateAsync({ id: m.id, data: { content } }).catch((err) => toast.error(err.message))}
+                      soundEnabled={soundOn}
+                      onSave={(data) => mutations.update.mutateAsync({ id: m.id, data }).catch((err) => toast.error(err.message))}
                       onDelete={() => {
                         if (window.confirm('Supprimer ce message ?')) mutations.remove.mutate(m.id, { onError: (err) => toast.error(err.message) });
                       }}
                       selectable={sceneMode}
                       selected={selected.has(m.id)}
                       onSelect={(e) => toggleSelect(m, e.shiftKey)}
+                      {...insertion.props(m)}
                     />
                   </div>
                 );
@@ -359,15 +382,7 @@ export default function PlaceRoleplayPage() {
             </Button>
           </div>
         ) : canCreate ? (
-          <MessageComposer
-            key={place.id}
-            characters={playable}
-            storageKey={`codex.rpSpeakers.${place.id}`}
-            onSend={send}
-            onError={toast.error}
-            sending={mutations.createMany.isPending}
-            soundEnabled={soundOn}
-          />
+          <MessageComposer key={place.id} {...composerProps} onSend={send} />
         ) : (
           <p className={styles.readOnly}>Lecture seule : seuls les éditeurs et les admins peuvent écrire.</p>
         )}

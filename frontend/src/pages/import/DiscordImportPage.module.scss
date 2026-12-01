@@ -1,0 +1,183 @@
+// Import de messages Discord (DiscordImportPage.jsx)
+@use '@/styles/mixins' as *;
+
+.drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: space(3);
+  padding: space(5);
+  border: var(--border-w) dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--fg-muted);
+
+  > svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  > span {
+    flex: 1 1 12rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.form {
+  display: grid;
+  gap: space(10);
+  margin-top: space(10);
+}
+
+.section {
+  display: grid;
+  gap: space(4);
+
+  h2 {
+    font-size: 1.25rem;
+  }
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: space(2);
+}
+
+.fields {
+  display: grid;
+  gap: space(4);
+
+  @include up(md) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: space(1);
+  font-size: 0.8125rem;
+  color: var(--fg-muted);
+
+  svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+
+.speakers {
+  display: grid;
+  gap: space(2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.speaker {
+  @include card(var(--r));
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: space(3);
+  padding: space(3);
+
+  @include up(md) {
+    grid-template-columns: auto minmax(10rem, 1fr) 14rem minmax(14rem, 1.4fr);
+  }
+}
+
+.avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--border);
+}
+
+.speakerName {
+  display: grid;
+  min-width: 0;
+
+  strong {
+    @include truncate;
+  }
+}
+
+.speakerCharacter {
+  display: grid;
+  gap: space(2);
+  grid-column: 1 / -1;
+
+  @include up(md) {
+    grid-column: auto;
+  }
+}
+
+.messages {
+  display: grid;
+  max-height: 32rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--r);
+}
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: space(3);
+  padding: space(2.5) space(3);
+
+  & + & {
+    border-top: var(--border-w) solid var(--border);
+  }
+
+  input {
+    margin-top: 0.25rem;
+  }
+}
+
+.messageOff {
+  opacity: 0.45;
+}
+
+.messageBody {
+  min-width: 0;
+  flex: 1;
+}
+
+.messageHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: space(2);
+}
+
+.messageText {
+  @include line-clamp(3);
+  margin: space(1) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: space(3);
+}

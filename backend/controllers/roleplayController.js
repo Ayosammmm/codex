@@ -1,4 +1,4 @@
-const { Op, fn, col } = require('sequelize');
+const { Op, QueryTypes, fn, col, literal } = require('sequelize');
 const sequelize = require('../config/database');
 const Place = require('../models/Place');
 const Episode = require('../models/Episode');
@@ -25,6 +25,15 @@ exports.uploadAttachments = messages.attachmentsMiddleware('roleplay');
 
 const PAGE_SIZE = 50;
 
+/*
+ * Ordre des messages : ordre de lecture, COALESCE(sortKey, id) (voir services/messages.js) : un message inséré avant / après
+ * un autre prend une clé entre ses voisins. Les clés sont à l'échelle des ids : elles se comparent d'un fil à l'autre
+ * (déplacements des personnages, lieu actuel).
+ */
+const KEY = 'COALESCE(m.sortKey, m.id)';
+const READING_KEY = literal('COALESCE(`RpMessage`.`sortKey`, `RpMessage`.`id`)');
+const keyOf = (m) => m.sortKey ?? m.id;
+
 const handle = (label, fnc) => handleAs(`roleplay ${label}`, fnc);
 
 // ---------------------------------------------------------------------------
@@ -40,10 +49,13 @@ async function speakerLinks(messageIds) {
   const [rows] = await sequelize.query(
     `SELECT mc.messageId, mc.characterId,
        (SELECT p.messageId FROM rp_message_characters p JOIN rp_messages pm ON pm.id = p.messageId AND pm.offThread = 0
-         WHERE p.characterId = mc.characterId AND p.messageId < mc.messageId ORDER BY p.messageId DESC LIMIT 1) AS prevId,
+         WHERE p.characterId = mc.characterId AND COALESCE(pm.sortKey, pm.id) < ${KEY}
+         ORDER BY COALESCE(pm.sortKey, pm.id) DESC LIMIT 1) AS prevId,
        (SELECT n.messageId FROM rp_message_characters n JOIN rp_messages nm ON nm.id = n.messageId AND nm.offThread = 0
-         WHERE n.characterId = mc.characterId AND n.messageId > mc.messageId ORDER BY n.messageId ASC LIMIT 1) AS nextId
-       FROM rp_message_characters mc WHERE mc.messageId IN (:messageIds) ORDER BY mc.position ASC`,
+         WHERE n.characterId = mc.characterId AND COALESCE(nm.sortKey, nm.id) > ${KEY}
+         ORDER BY COALESCE(nm.sortKey, nm.id) ASC LIMIT 1) AS nextId
+       FROM rp_message_characters mc JOIN rp_messages m ON m.id = mc.messageId
+      WHERE mc.messageId IN (:messageIds) ORDER BY mc.position ASC`,
     { replacements: { messageIds } },
   );
   return rows;
@@ -86,16 +98,15 @@ async function addTravels(rows, json) {
  */
 async function refreshNeighbours(around, skip = []) {
   const ids = new Set();
-  for (const { messageId, characterIds } of around) {
+  for (const { messageId, key, characterIds } of around) {
     for (const characterId of characterIds) {
       const neighbour = (op, order) =>
-        RpMessageCharacter.findOne({
-          where: { characterId, messageId: { [op]: messageId } },
-          include: [{ model: RpMessage, attributes: [], where: { offThread: false } }],
-          order: [['messageId', order]],
-          raw: true,
-        });
-      const [prev, next] = await Promise.all([neighbour(Op.lt, 'DESC'), neighbour(Op.gt, 'ASC')]);
+        sequelize.query(
+          `SELECT mc.messageId FROM rp_message_characters mc JOIN rp_messages m ON m.id = mc.messageId AND m.offThread = 0
+            WHERE mc.characterId = :characterId AND ${KEY} ${op} :key AND m.id <> :messageId ORDER BY ${KEY} ${order} LIMIT 1`,
+          { replacements: { characterId, key, messageId }, type: QueryTypes.SELECT, plain: true },
+        );
+      const [prev, next] = await Promise.all([neighbour('<', 'DESC'), neighbour('>', 'ASC')]);
       for (const link of [prev, next]) if (link && !skip.includes(link.messageId)) ids.add(link.messageId);
     }
   }
@@ -118,13 +129,13 @@ messages.extendMessages({
       ...message.characterIds.filter((id) => id > 0 && !previousCharacterIds.includes(id)),
       ...previousCharacterIds.filter((id) => !message.characterIds.includes(id)),
     ];
-    if (changed.length) refreshNeighbours([{ messageId: message.id, characterIds: changed }], [message.id]).catch(logRefresh);
+    if (changed.length) refreshNeighbours([{ messageId: message.id, key: keyOf(message), characterIds: changed }], [message.id]).catch(logRefresh);
   },
   deleted: (row, { characterIds }) => {
     if (!row.placeId || row.offThread) return;
     broadcast(row.placeId, { type: 'message:deleted', messageId: row.id, sceneId: row.sceneId });
     // Le personnage passe désormais directement du message précédent au suivant
-    refreshNeighbours([{ messageId: row.id, characterIds }]).catch(logRefresh);
+    refreshNeighbours([{ messageId: row.id, key: keyOf(row), characterIds }]).catch(logRefresh);
   },
 });
 
@@ -180,16 +191,19 @@ const findPlace = async (placeId) => {
 };
 
 /**
- * Fond et ambiance en vigueur juste avant un message : dernières commandes /fond… et /ambiance… plus anciennes
- * (point de départ du fil chargé, quand ces commandes sont dans des pages pas encore chargées).
+ * Fond et ambiance en vigueur juste avant un message (`message` : { id, sortKey }) : dernières commandes /fond… et
+ * /ambiance… qui le précèdent (point de départ du fil chargé, quand ces commandes sont dans des pages pas encore chargées).
  */
-async function effectsBefore(placeId, messageId) {
-  if (!messageId) return { background: null, ambience: null };
+async function effectsBefore(placeId, message) {
+  if (!message) return { background: null, ambience: null };
   const last = (prefix) =>
     RpMessage.findOne({
-      where: { placeId, offThread: false, id: { [Op.lt]: messageId }, effect: { [Op.like]: `${prefix}%` } },
+      where: {
+        placeId, offThread: false, effect: { [Op.like]: `${prefix}%` },
+        [Op.and]: [sequelize.where(READING_KEY, { [Op.lt]: keyOf(message) })],
+      },
       attributes: ['id', 'effect', 'imagePath', 'soundPath'],
-      order: [['id', 'DESC']],
+      order: [[READING_KEY, 'DESC'], ['id', 'DESC']],
       raw: true,
     });
   const [background, ambience] = await Promise.all([last('background'), last('ambience')]);
@@ -202,35 +216,71 @@ exports.listMessages = handle('listMessages', async (req, res) => {
   const before = toId(req.query.before);
   const limit = Math.min(Number(req.query.limit) || PAGE_SIZE, 200);
 
-  const where = { placeId: place.id, offThread: false, ...(before && { id: { [Op.lt]: before } }) };
-  const rows = await RpMessage.findAll({ where, include: [messages.authorInclude], order: [['id', 'DESC']], limit: limit + 1 });
+  // Page précédant le message `before`, dans l'ordre de lecture (message disparu entre-temps : selon son id)
+  const anchor = before ? await RpMessage.findByPk(before, { attributes: ['id', 'sortKey'] }) : null;
+  const where = {
+    placeId: place.id,
+    offThread: false,
+    ...(before && { [Op.and]: [sequelize.where(READING_KEY, { [Op.lt]: anchor ? keyOf(anchor) : before })] }),
+  };
+  const rows = await RpMessage.findAll({ where, include: [messages.authorInclude], order: [[READING_KEY, 'DESC'], ['id', 'DESC']], limit: limit + 1 });
   const hasMore = rows.length > limit;
   const page = rows.slice(0, limit).reverse();
-  res.json({ messages: await messages.serializeMessages(page), hasMore, effectsBefore: await effectsBefore(place.id, page[0]?.id) });
+  res.json({ messages: await messages.serializeMessages(page), hasMore, effectsBefore: await effectsBefore(place.id, page[0]) });
 });
 
-/** Nouveaux messages dans le fil d'un lieu (format : services/messages.js, createMessages). */
-exports.createMessages = handle('createMessages', async (req, res) => {
-  const created = await messages.createMessages(req, async () => {
-    const place = await findPlace(req.params.placeId);
-    return { universeId: place.universe_id, values: { placeId: place.id } };
-  });
+// Point d'insertion d'un envoi : `after` / `before` (id d'un message), sinon à la fin
+const positionOf = (req) => ({ after: req.body?.after, before: req.body?.before });
+const isInsertion = (req) => Boolean(toId(req.body?.after) || toId(req.body?.before));
+
+/** Messages créés dans un fil : temps réel, et déplacements des messages voisins de leurs personnages. */
+function threadCreated(created) {
   for (const message of created) broadcast(message.placeId, { type: 'message:created', message });
-  res.status(201).json(created);
-  // Message précédent de chaque personnage (souvent dans un autre lieu) : « est parti vers… »
+  // Message précédent / suivant de chaque personnage (souvent dans un autre lieu) : « est parti vers… », « est arrivé depuis… »
   // (personnages de l'univers seulement : les inconnus, id négatif, ne se déplacent pas)
-  refreshNeighbours(created.map((m) => ({ messageId: m.id, characterIds: m.characterIds.filter((id) => id > 0) })), created.map((m) => m.id)).catch(logRefresh);
+  refreshNeighbours(
+    created.map((m) => ({ messageId: m.id, key: keyOf(m), characterIds: m.characterIds.filter((id) => id > 0) })),
+    created.map((m) => m.id),
+  ).catch(logRefresh);
+}
+
+/**
+ * Nouveaux messages dans le fil d'un lieu (format : services/messages.js, createMessages), à la fin du fil ou insérés
+ * avant / après un de ses messages (`after` / `before`).
+ */
+exports.createMessages = handle('createMessages', async (req, res) => {
+  const created = await messages.createMessages(req, async (count) => {
+    const place = await findPlace(req.params.placeId);
+    const sortKeys = await messages.insertionKeys({ placeId: place.id, offThread: false }, positionOf(req), count);
+    return { universeId: place.universe_id, values: { placeId: place.id }, sortKeys };
+  });
+  res.status(201).json(created);
+  threadCreated(created);
 });
 
-/** Nouveaux messages écrits dans une scène hors roleplay (même format) : hors des fils, rien d'autre à mettre à jour. */
+/**
+ * Nouveaux messages écrits depuis l'édition d'une scène (même format, `after` / `before` possibles) :
+ * - scène hors roleplay : écrits dans la scène, hors des fils ;
+ * - scène du roleplay : insérés avant / après un de ses messages, dans le fil du lieu, et rattachés à la scène.
+ */
 exports.createSceneMessages = handle('createSceneMessages', async (req, res) => {
-  const created = await messages.createMessages(req, async () => {
+  let inThread = false;
+  const created = await messages.createMessages(req, async (count) => {
     const scene = await RpScene.findByPk(toId(req.params.id));
     if (!scene) throw httpError(404, 'Scène non trouvée');
-    if (!scene.standalone) throw httpError(400, 'Les messages de cette scène s’écrivent dans le fil de son lieu.');
-    return { universeId: scene.universe_id, values: { placeId: scene.placeId, sceneId: scene.id, offThread: true } };
+    if (scene.standalone) {
+      const sortKeys = await messages.insertionKeys({ sceneId: scene.id, offThread: true }, positionOf(req), count);
+      return { universeId: scene.universe_id, values: { placeId: scene.placeId, sceneId: scene.id, offThread: true }, sortKeys };
+    }
+    if (!isInsertion(req)) throw httpError(400, 'Les messages de cette scène s’écrivent dans le fil de son lieu, ou s’insèrent entre ses messages.');
+    const anchorId = toId(req.body?.after) || toId(req.body?.before);
+    if (!(await RpMessage.count({ where: { id: anchorId, sceneId: scene.id } }))) throw httpError(404, 'Message de référence introuvable dans cette scène.');
+    inThread = true;
+    const sortKeys = await messages.insertionKeys({ placeId: scene.placeId, offThread: false }, positionOf(req), count);
+    return { universeId: scene.universe_id, values: { placeId: scene.placeId, sceneId: scene.id }, sortKeys };
   });
   res.status(201).json(created);
+  if (inThread) threadCreated(created);
 });
 
 /** Marque le fil d'un lieu comme lu jusqu'à { messageId } (jamais en arrière). */
@@ -257,13 +307,13 @@ exports.markRead = handle('markRead', async (req, res) => {
  */
 async function characterPositions(universeId) {
   const [rows] = await sequelize.query(
-    `SELECT last.characterId, m.placeId, m.createdAt AS since
-       FROM (SELECT mc.characterId, MAX(m.id) AS lastId
+    `SELECT characterId, placeId, since
+       FROM (SELECT mc.characterId, m.placeId, m.createdAt AS since, ${KEY} AS readingKey,
+                    ROW_NUMBER() OVER (PARTITION BY mc.characterId ORDER BY ${KEY} DESC, m.id DESC) AS rank_
                FROM rp_messages m JOIN rp_message_characters mc ON mc.messageId = m.id
-              WHERE m.universe_id = :universeId AND m.offThread = 0 AND m.placeId IS NOT NULL AND mc.characterId > 0
-              GROUP BY mc.characterId) last
-       JOIN rp_messages m ON m.id = last.lastId
-      ORDER BY m.id DESC`,
+              WHERE m.universe_id = :universeId AND m.offThread = 0 AND m.placeId IS NOT NULL AND mc.characterId > 0) ranked
+      WHERE rank_ = 1
+      ORDER BY readingKey DESC`,
     { replacements: { universeId } },
   );
   return rows;
@@ -286,7 +336,7 @@ exports.overview = handle('overview', async (req, res) => {
     raw: true,
   });
   const [speakers] = await sequelize.query(
-    `SELECT m.placeId, mc.characterId, MAX(m.id) AS lastMessage
+    `SELECT m.placeId, mc.characterId, MAX(${KEY}) AS lastMessage
        FROM rp_messages m JOIN rp_message_characters mc ON mc.messageId = m.id
       WHERE m.universe_id = :universeId AND m.offThread = 0 GROUP BY m.placeId, mc.characterId ORDER BY lastMessage DESC`,
     { replacements: { universeId } },
@@ -324,7 +374,7 @@ exports.sceneSounds = handle('sceneSounds', async (req, res) => {
   const messages = await RpMessage.findAll({
     where: { universe_id: universeId, sceneId: { [Op.ne]: null }, soundPath: { [Op.ne]: null } },
     attributes: ['id', 'sceneId', 'soundPath', 'effect', 'createdAt'],
-    order: [['id', 'ASC']],
+    order: [[READING_KEY, 'ASC'], ['id', 'ASC']],
     raw: true,
   });
   res.json(messages.map((m) => ({
@@ -382,14 +432,14 @@ exports.getScene = handle('getScene', async (req, res) => {
   const list = await messages.listMessages({ sceneId: scene.id });
   const [serialized] = await serializeScenes([scene]);
   // Fond / ambiance en vigueur au début de la scène (vue « visual novel »)
-  const before = scene.standalone ? { background: null, ambience: null } : await effectsBefore(scene.placeId, list[0]?.id);
+  const before = scene.standalone ? { background: null, ambience: null } : await effectsBefore(scene.placeId, list[0]);
   res.json({ ...serialized, messages: list, effectsBefore: before });
 });
 
 /** Comparateur de scènes (ids) dans l'ordre chronologique : premier message, puis id (scènes vides à la fin). */
 async function chronological(sceneIds) {
   const rows = sceneIds.length
-    ? await RpMessage.findAll({ attributes: ['sceneId', [fn('MIN', col('id')), 'first']], where: { sceneId: sceneIds }, group: ['sceneId'], raw: true })
+    ? await RpMessage.findAll({ attributes: ['sceneId', [fn('MIN', READING_KEY), 'first']], where: { sceneId: sceneIds }, group: ['sceneId'], raw: true })
     : [];
   const first = new Map(rows.map((r) => [r.sceneId, Number(r.first)]));
   return (a, b) => (first.get(a) ?? Infinity) - (first.get(b) ?? Infinity) || a - b;

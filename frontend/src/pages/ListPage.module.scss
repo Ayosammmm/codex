@@ -39,6 +39,13 @@
   font-size: 1.875rem;
 }
 
+// Boutons d'en-tête (import, création)
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: space(2);
+}
+
 .count {
   margin-top: space(1);
   color: var(--fg-muted);

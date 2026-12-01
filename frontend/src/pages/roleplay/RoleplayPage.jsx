@@ -1,6 +1,8 @@
 import { IMG } from '@/api/client';
 import { Link, useOutletContext, useSearchParams } from 'react-router';
-import { CornerDownRight, MessagesSquare, Search } from '@/components/ui/icons';
+import { CornerDownRight, MessagesSquare, Search, Upload } from '@/components/ui/icons';
+import { Button } from '@/components/ui/Button';
+import { usePermissions } from '@/auth/auth';
 import { useEntityList } from '@/api/queries';
 import { useRoleplayOverview } from '@/api/roleplay';
 import { Input } from '@/components/ui/Field';
@@ -27,6 +29,7 @@ const THREAD_FILTERS = ['tous', 'actifs', 'vides'];
  */
 export default function RoleplayPage() {
   const { universe } = useOutletContext();
+  const { canCreate } = usePermissions();
   const [params, setParams] = useSearchParams();
   const filter = THREAD_FILTERS.includes(params.get('fils')) ? params.get('fils') : 'tous';
   const query = params.get('q') || '';
@@ -63,10 +66,19 @@ export default function RoleplayPage() {
 
   return (
     <main className={`${page.main} ${page.mainSpaced}`}>
-      <h1 className={page.title}>Roleplay</h1>
-      <p className={page.lead}>
-        Un fil par lieu, où l’on peut faire évoluer nos personnages et créer des histoires. Les messages peuvent ensuite être regroupés en scènes, rattachables aux épisodes.
-      </p>
+      <div className={styles.sceneHeader}>
+        <div className={styles.sceneHeaderText}>
+          <h1 className={page.title}>Roleplay</h1>
+          <p className={page.lead}>
+            Un fil par lieu, où l’on peut faire évoluer nos personnages et créer des histoires. Les messages peuvent ensuite être regroupés en scènes, rattachables aux épisodes.
+          </p>
+        </div>
+        {canCreate && (
+          <Button as={Link} to={universePath(universe, 'import-discord')} icon={Upload}>
+            Importer depuis Discord
+          </Button>
+        )}
+      </div>
 
       {isPending ? (
         <Spinner label="Chargement…" />

@@ -114,7 +114,7 @@ function matchCharacters(characters, query, currentForms) {
  *   de même pour un son (20 Mo max) si le module « Son » est actif (`soundEnabled`).
  * - « /d20 », « /2d6+1 », « /pileface » : jet de hasard (tiré par le serveur), au nom des personnages
  *   de la ligne ; le texte de la ligne devient un commentaire facultatif.
- * - « /fond » (avec l'image jointe), « /ambiance » (avec le son joint), « /fin-fond », « /fin-ambiance » : mise en scène,
+ * - « /fond » (avec l'image jointe), « /ambiance » (avec le son joint), « /fin-fond », « /fin-ambiance », « /fin-son » : mise en scène,
  *   le fond / l'ambiance du fil changent quand le lecteur arrive à ce message.
  * - Personnage à plusieurs formes : son badge ouvre le choix de sa forme ; « /nom » propose aussi ses autres formes
  *   (« / » en début de ligne sur un personnage déjà présent : change sa forme). La forme choisie est gardée pour la suite
@@ -420,6 +420,13 @@ export function MessageComposer({ characters, storageKey, onSend, onError, sendi
               <code>/ambiance · /fin-ambiance</code>
               <span className={styles.helpLabel}>Ambiance</span>
               <span className={styles.helpText}>Change l’ambiance avec le son joint (sans son : silence) · /fin-ambiance : retour à celle de départ</span>
+            </div>
+          )}
+          {soundEnabled && (
+            <div className={styles.helpRow}>
+              <code>/fin-son</code>
+              <span className={styles.helpLabel}>Arrêt du son</span>
+              <span className={styles.helpText}>En visual novel, arrête le son d’un message qui joue en boucle, arrivé à ce message</span>
             </div>
           )}
           {RP_MARKUP.map((m) => (

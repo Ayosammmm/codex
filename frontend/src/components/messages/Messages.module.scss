@@ -309,6 +309,14 @@
   color: var(--fg-subtle);
 }
 
+// Date de modification d'une suite de message (sans en-tête), sous son texte
+.editedNote {
+  display: block;
+  margin-top: space(1);
+  font-size: 0.6875rem;
+  color: var(--fg-subtle);
+}
+
 .playerTag {
   @include pill;
   font-size: 0.6875rem;
@@ -361,6 +369,32 @@
   max-height: 50vh;
   overflow-y: auto;
   resize: none;
+}
+
+// Image d'un message en cours de modification : aperçu, changer / retirer
+.editImage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: space(3);
+  margin-top: space(2);
+}
+
+.editImageButton {
+  display: inline-flex;
+  align-items: center;
+  gap: space(1.5);
+  font-size: 0.8125rem;
+  color: var(--fg-muted);
+
+  &:hover {
+    color: var(--fg);
+  }
+
+  svg {
+    width: 1rem;
+    height: 1rem;
+  }
 }
 
 .editHint {
@@ -1782,7 +1816,11 @@
   margin: 0;
   line-height: 1.55;
   white-space: pre-line;
-  animation: vn-fade 0.25s ease-out both;
+}
+
+// Texte pas encore apparu (lettre par lettre : voir useTypewriter) : garde sa place, invisible
+.vnUntyped {
+  visibility: hidden;
 }
 
 .vnNarrationLine {
@@ -1972,4 +2010,39 @@
 .vnFormName {
   font-weight: 400;
   opacity: 0.85;
+}
+
+// Titres (# à ### en début de ligne, voir markup.js) : seule la taille du texte change
+.heading1 {
+  font-size: 1.75em;
+}
+
+.heading2 {
+  font-size: 1.45em;
+}
+
+.heading3 {
+  font-size: 1.2em;
+}
+
+// Saisie insérée avant / après un message (récit d'épisode, fil, scène : voir useMessageInsertion)
+.insertion {
+  display: grid;
+  gap: space(2);
+  margin-block: space(2);
+  padding: space(3);
+  border: var(--border-w) dashed var(--primary);
+  border-radius: var(--r);
+  background: color-mix(in oklab, var(--primary) 6%, var(--surface));
+}
+
+.insertionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: space(2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--fg-muted);
 }

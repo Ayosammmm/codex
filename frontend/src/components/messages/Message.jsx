@@ -1,17 +1,19 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { Pencil, Trash2 } from '@/components/ui/icons';
+import { ImagePlus, Music, Pencil, Trash2, X } from '@/components/ui/icons';
+import { useToast } from '@/components/ui/Toast';
+import { compressionNotice, isImageFile, prepareImage } from '@/components/ui/compressImage';
 import { CharacterAvatar } from '@/components/characters/CharacterAvatar';
 import { characterName } from '@/config/characters';
 import { cx } from '@/components/ui/cx';
 import { universePath } from '@/utils/universe';
-import { BOLD_CLOSE, BOLD_OPEN, formatRpDate, frenchSpacing, parseRp, shoutLevel } from './markup';
+import { BOLD_CLOSE, BOLD_OPEN, formatRpDate, frenchSpacing, parseRp, shoutLevel, stripHeadingMarks } from './markup';
 import { useAutoGrow } from './autoGrow';
 import { messageSpeakers } from './unknownSpeakers';
 import { MessageImage } from './MessageImage';
 import { uploadUrl } from '@/api/client';
 import { SoundPlayer } from '@/components/sound/SoundPlayer';
-import { soundName } from '@/components/sound/soundFiles';
+import { MAX_SOUND_SIZE, SOUND_ACCEPT, isSoundFile, soundName } from '@/components/sound/soundFiles';
 import { ShoutBubble } from './ShoutBubble';
 import { MessageRoll } from './MessageRoll';
 import { MessageEffect } from './MessageEffect';
@@ -21,7 +23,7 @@ const BOLD_SPLIT = new RegExp(`([${BOLD_OPEN}${BOLD_CLOSE}])`);
 
 /** Texte d'un passage, avec ses parties en gras (**…**, marquées par parseRp) et l'espace insécable devant ? et ! */
 export function MessageText({ text: raw }) {
-  const text = frenchSpacing(raw);
+  const text = frenchSpacing(stripHeadingMarks(raw));
   if (!text.includes(BOLD_OPEN) && !text.includes(BOLD_CLOSE)) return text;
   let bold = false;
   return text.split(BOLD_SPLIT).map((part, i) => {
@@ -49,13 +51,13 @@ export function MessageContent({ content, hideHrp = false, plain = 'narration' }
         // 2 « ! » et plus : bulle de cri (contour SVG à piques)
         if (level >= 2) {
           return (
-            <ShoutBubble key={i} level={level} className={cx(styles[s.type], styles.shout, styles[`shout${level}`])}>
+            <ShoutBubble key={i} level={level} className={cx(styles[s.type], styles.shout, styles[`shout${level}`], s.heading && styles[`heading${s.heading}`])}>
               <MessageText text={s.text} />
             </ShoutBubble>
           );
         }
         return (
-          <p key={i} className={cx(styles[s.type], level > 0 && styles.shout, level > 0 && styles[`shout${level}`])}>
+          <p key={i} className={cx(styles[s.type], level > 0 && styles.shout, level > 0 && styles[`shout${level}`], s.heading && styles[`heading${s.heading}`])}>
             {level === 1 && <span className={styles.burst} aria-hidden />}
             {s.type === 'hrp' && <span className={styles.hrpTag}>HRP</span>}
             <MessageText text={s.text} />
@@ -78,13 +80,49 @@ const shortTime = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2
  * `before` / `after` : contenu affiché juste avant / après le message (déplacements des personnages dans le roleplay…).
  * Un jet de hasard (/d20…) ou une mise en scène (/fond, /ambiance…) s'affiche sous le texte, qui en est le commentaire ;
  * l'image / le son d'une mise en scène ne sont pas affichés comme pièces jointes (ce sont le fond / l'ambiance).
- * - `canManage` : auteur ou admin (modifier / supprimer) ; `extraActions` : boutons ajoutés à côté (ex. insérer avant / après)
+ * - `canManage` : auteur ou admin (modifier / supprimer) ; `extraActions` : boutons ajoutés à côté, même sans `canManage`
+ *   (ex. insérer avant / après : voir useMessageInsertion)
+ * - `soundEnabled` : module « Son » actif (modification : un son peut être ajouté au message)
  * - `selectable` / `selected` / `onSelect(event)` : mode « scènes » (case à cocher ; un clic n'importe où sur
  *   le message la coche aussi, Maj+clic pour une plage)
  */
-export function Message({ universe, message, charactersById, before, after, hideHrp, continued = false, canManage, extraActions, onSave, onDelete, selectable, selected, onSelect, className }) {
+export function Message({ universe, message, charactersById, before, after, hideHrp, continued = false, canManage, extraActions, soundEnabled = false, onSave, onDelete, selectable, selected, onSelect, className }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
+  // Image en cours de modification : null (inchangée), { file, url } (nouvelle), 'removed' (retirée)
+  const [imageEdit, setImageEdit] = useState(null);
+  const toast = useToast();
+  const imageInputRef = useRef(null);
+  // Son en cours de modification : même principe
+  const [soundEdit, setSoundEdit] = useState(null);
+  const soundInputRef = useRef(null);
+  // Aperçus locaux des nouveaux fichiers : URL libérées quand ils changent ou à la fermeture
+  useEffect(() => () => imageEdit?.url && URL.revokeObjectURL(imageEdit.url), [imageEdit]);
+  useEffect(() => () => soundEdit?.url && URL.revokeObjectURL(soundEdit.url), [soundEdit]);
+  const startEditing = () => {
+    setDraft(message.content);
+    setImageEdit(null);
+    setSoundEdit(null);
+    setEditing(true);
+  };
+  const pickSound = (file) => {
+    if (!file) return;
+    if (!isSoundFile(file)) return toast.error('Le fichier doit être un son (mp3, ogg, wav…).');
+    if (file.size > MAX_SOUND_SIZE) return toast.error('Son trop lourd (20 Mo maximum).');
+    setSoundEdit({ file, url: URL.createObjectURL(file) });
+  };
+  const pickImage = async (file) => {
+    if (!file) return;
+    if (!isImageFile(file)) return toast.error('Seules les images peuvent être jointes.');
+    try {
+      // Au-delà de 5 Mo (limite du serveur) : compressée, avec notification
+      const fitted = await prepareImage(file);
+      if (fitted.compressed) toast.info(compressionNotice(fitted));
+      setImageEdit({ file: fitted.file, url: URL.createObjectURL(fitted.file) });
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
   // Zone de modification : à la hauteur de son texte
   const editRef = useRef(null);
   useAutoGrow(() => (editRef.current ? [editRef.current] : []));
@@ -96,24 +134,41 @@ export function Message({ universe, message, charactersById, before, after, hide
 
   if (hideHrp && message.isHrp) return null;
 
+  // Image affichée pendant la modification : la nouvelle, sinon l'actuelle (sauf si retirée)
+  const editedImageUrl = imageEdit === 'removed' ? null : imageEdit?.url || uploadUrl(message.imagePath);
+  // Son affiché pendant la modification : { url, name } ou null
+  const editedSound = soundEdit === 'removed' ? null : soundEdit ? { url: soundEdit.url, name: soundEdit.file.name } : message.soundPath && { url: uploadUrl(message.soundPath), name: soundName(message.soundPath) };
+  const ambience = message.effect?.startsWith('ambience');
   const save = async () => {
     const text = draft.trim();
-    // Texte vide accepté si le message garde son image
-    if ((!text && !message.imagePath && !message.soundPath && !message.roll) || text === message.content) return setEditing(false);
-    await onSave(text);
+    // Texte vide accepté si le message garde une image, un son, un jet ou une mise en scène
+    if (!text && !editedImageUrl && !editedSound && !message.roll && !message.effect) return toast.error('Le message est vide.');
+    if (text === message.content && !imageEdit && !soundEdit) return setEditing(false);
+    await onSave({
+      content: text,
+      ...(imageEdit?.file && { image: imageEdit.file }),
+      ...(imageEdit === 'removed' && { removeImage: true }),
+      ...(soundEdit?.file && { sound: soundEdit.file }),
+      ...(soundEdit === 'removed' && { removeSound: true }),
+    });
     setEditing(false);
   };
 
   const timeTitle = [`${formatRpDate(message.createdAt)} · par ${authorName}`, edited && `modifié le ${formatRpDate(message.updatedAt)}`].filter(Boolean).join(' · ');
-  const actions = canManage && !editing && !selectable && (
+  // `extraActions` (insérer avant / après…) : aussi sur les messages des autres ; modifier / supprimer : `canManage`
+  const actions = (canManage || extraActions) && !editing && !selectable && (
     <span className={cx(styles.actions, compact && styles.floatingActions)}>
       {extraActions}
-      <button type="button" onClick={() => { setDraft(message.content); setEditing(true); }} aria-label="Modifier le message" title="Modifier">
-        <Pencil aria-hidden />
-      </button>
-      <button type="button" onClick={onDelete} aria-label="Supprimer le message" title="Supprimer">
-        <Trash2 aria-hidden />
-      </button>
+      {canManage && (
+        <>
+          <button type="button" onClick={startEditing} aria-label="Modifier le message" title="Modifier">
+            <Pencil aria-hidden />
+          </button>
+          <button type="button" onClick={onDelete} aria-label="Supprimer le message" title="Supprimer">
+            <Trash2 aria-hidden />
+          </button>
+        </>
+      )}
     </span>
   );
   const label = narration ? `Narration de ${authorName}` : `Message de ${speakers.map(characterName).join(' & ') || authorName}`;
@@ -181,10 +236,14 @@ export function Message({ universe, message, charactersById, before, after, hide
                   <span className={styles.playerTag}>HRP</span>
                 </span>
               )}
-              <time className={styles.time} dateTime={message.createdAt} title={edited ? `Modifié le ${formatRpDate(message.updatedAt)}` : undefined}>
+              <time className={styles.time} dateTime={message.createdAt}>
                 {formatRpDate(message.createdAt)}
-                {edited && ' · modifié'}
               </time>
+              {edited && (
+                <time className={styles.time} dateTime={message.updatedAt}>
+                  · modifié le {formatRpDate(message.updatedAt)}
+                </time>
+              )}
               {actions}
             </header>
           )}
@@ -203,13 +262,91 @@ export function Message({ universe, message, charactersById, before, after, hide
                     save();
                   } else if (e.key === 'Escape') setEditing(false);
                 }}
+                onPaste={(e) => {
+                  // Image collée : remplace celle du message
+                  const file = [...(e.clipboardData?.files || [])].find(isImageFile);
+                  if (file) {
+                    e.preventDefault();
+                    pickImage(file);
+                  }
+                }}
                 aria-label="Modifier le message"
               />
-              <p className={styles.editHint}>Entrée pour enregistrer · Échap pour annuler</p>
+              {/* Image du message : remplacée (bouton, collage) ou retirée */}
+              <div className={styles.editImage}>
+                {editedImageUrl && (
+                  <span className={styles.attachment}>
+                    <span>
+                      <img src={editedImageUrl} alt={message.effect?.startsWith('background') ? 'Fond' : 'Image du message'} />
+                      <button type="button" onClick={() => setImageEdit('removed')} aria-label="Retirer l’image" title="Retirer l’image">
+                        <X aria-hidden />
+                      </button>
+                    </span>
+                  </span>
+                )}
+                <button type="button" className={styles.editImageButton} onClick={() => imageInputRef.current?.click()}>
+                  <ImagePlus aria-hidden /> {editedImageUrl ? 'Changer l’image' : 'Ajouter une image'}
+                </button>
+                {imageEdit && (
+                  <button type="button" className={styles.editImageButton} onClick={() => setImageEdit(null)}>
+                    Annuler le changement d’image
+                  </button>
+                )}
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    pickImage(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+              {/* Son du message (module « Son », ou son déjà joint) : remplacé ou retiré */}
+              {(soundEnabled || message.soundPath) && (
+                <div className={styles.editImage}>
+                  {editedSound && (
+                    <span className={styles.attachment}>
+                      <span className={styles.soundAttachment}>
+                        <SoundPlayer src={editedSound.url} label={editedSound.name} />
+                        <button type="button" onClick={() => setSoundEdit('removed')} aria-label="Retirer le son" title="Retirer le son">
+                          <X aria-hidden />
+                        </button>
+                      </span>
+                    </span>
+                  )}
+                  <button type="button" className={styles.editImageButton} onClick={() => soundInputRef.current?.click()}>
+                    <Music aria-hidden /> {editedSound ? (ambience ? 'Changer l’ambiance' : 'Changer le son') : ambience ? 'Ajouter une ambiance' : 'Ajouter un son'}
+                  </button>
+                  {soundEdit && (
+                    <button type="button" className={styles.editImageButton} onClick={() => setSoundEdit(null)}>
+                      Annuler le changement de son
+                    </button>
+                  )}
+                  <input
+                    ref={soundInputRef}
+                    type="file"
+                    accept={SOUND_ACCEPT}
+                    hidden
+                    onChange={(e) => {
+                      pickSound(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+              )}
+              <p className={styles.editHint}>Entrée pour enregistrer · Échap pour annuler · une image collée remplace celle du message</p>
             </div>
           ) : (
             <>
               {message.content && <MessageContent content={message.content} hideHrp={hideHrp} plain={speakers.length ? 'dialogue' : 'narration'} />}
+              {/* Suite d'un message (sans en-tête) : date de modification sous le texte */}
+              {compact && edited && (
+                <time className={styles.editedNote} dateTime={message.updatedAt}>
+                  modifié le {formatRpDate(message.updatedAt)}
+                </time>
+              )}
               {message.roll && <MessageRoll roll={message.roll} />}
               {message.effect && <MessageEffect message={message} />}
               {message.imagePath && !message.effect && <MessageImage path={message.imagePath} />}

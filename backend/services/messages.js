@@ -301,13 +301,68 @@ async function findManageable(req) {
   throw httpError(403, 'Seul l’auteur du message peut le modifier.');
 }
 
-/** PUT /api/messages/:id — { content?, characterIds?, formIds? } (`formIds` : avec `characterIds`) */
+/** Champ JSON d'un envoi en multipart (reçu en texte) ; tel quel en JSON. */
+const jsonField = (value) => {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+};
+
+const uploadPathOf = (file) => (file ? `/uploads/${path.relative(UPLOADS_ROOT, file.path).split(path.sep).join('/')}` : null);
+
+// Pièces jointes modifiables : image (/fond : le fond) et son (/ambiance : l'ambiance)
+const EDITABLE_FILES = {
+  image: { column: 'imagePath', remove: 'removeImage', effect: 'background' },
+  sound: { column: 'soundPath', remove: 'removeSound', effect: 'ambience' },
+};
+
+/**
+ * Pièce jointe (`kind` : 'image' | 'sound') d'un message modifié : nouveau fichier envoyé (multipart), retirée
+ * (`removeImage` / `removeSound`), ou inchangée. Renvoie { path, effect, replaced } ; `replaced` : ancien fichier à
+ * supprimer une fois le message enregistré. Mise en scène /fond, /ambiance : le fichier est le fond / l'ambiance ;
+ * sans lui, la commande retire le fond / coupe l'ambiance (et inversement).
+ */
+function editedFile(req, message, effect, kind) {
+  const { column, remove, effect: base } = EDITABLE_FILES[kind];
+  const file = req.files?.[kind]?.[0];
+  const removed = req.body?.[remove] === true || req.body?.[remove] === 'true';
+  if (!file && !removed) return { path: message[column], effect, replaced: null };
+  if (kind === 'image' && file && file.size > MAX_IMAGE_SIZE) throw httpError(400, 'Image trop lourde (5 Mo maximum).');
+  const newPath = uploadPathOf(file);
+  let next = effect;
+  if (effect === base && !newPath) next = `${base}:none`;
+  else if (effect === `${base}:none` && newPath) next = base;
+  return { path: newPath, effect: next, replaced: message[column] !== newPath ? message[column] : null };
+}
+
+/**
+ * PUT /api/messages/:id — { content?, characterIds?, formIds?, removeImage?, removeSound? } en JSON, ou en multipart avec
+ * `image` / `sound` (nouveaux fichiers ; `characterIds` / `formIds` en JSON). `formIds` : avec `characterIds`.
+ */
 const updateMessage = handle('message', async (req, res) => {
+  const uploaded = ['image', 'sound'].map((kind) => uploadPathOf(req.files?.[kind]?.[0])).filter(Boolean);
+  try {
+    await applyUpdate(req, res);
+  } catch (error) {
+    // Modification refusée : les fichiers reçus ne servent à rien
+    for (const file of uploaded) deleteUpload(file);
+    throw error;
+  }
+});
+
+async function applyUpdate(req, res) {
   const message = await findManageable(req);
+  const image = editedFile(req, message, message.effect, 'image');
+  const sound = editedFile(req, message, image.effect, 'sound');
+  const files = { imagePath: image.path, soundPath: sound.path, effect: sound.effect };
   const content = req.body?.content !== undefined
-    ? cleanContent(req.body.content, { allowEmpty: Boolean(message.imagePath || message.soundPath || message.roll || message.effect) })
+    ? cleanContent(req.body.content, { allowEmpty: Boolean(files.imagePath || files.soundPath || message.roll || files.effect) })
     : message.content;
-  const speakers = req.body?.characterIds !== undefined ? await checkForms(parseSpeakers(req.body.characterIds, req.body.formIds)) : null;
+  const characterIds = jsonField(req.body?.characterIds);
+  const speakers = characterIds !== undefined ? await checkForms(parseSpeakers(characterIds, jsonField(req.body?.formIds))) : null;
 
   const current = (await MessageCharacter.findAll({ where: { messageId: message.id }, order: [['position', 'ASC']], raw: true })).map((l) => l.characterId);
   if (speakers) {
@@ -315,13 +370,17 @@ const updateMessage = handle('message', async (req, res) => {
     await checkSpeakers(req.user, message.universe_id, speakers.characterIds.filter((id) => !current.includes(id)), { linkedOnly: !message.episodeId });
   }
   await sequelize.transaction(async (transaction) => {
-    await message.update({ content, isHrp: hrpOnly(message, content), ...(speakers && { unknownSpeakers: speakers.unknown }) }, { transaction });
+    await message.update(
+      { content, ...files, isHrp: hrpOnly({ ...message.get(), ...files }, content), ...(speakers && { unknownSpeakers: speakers.unknown }) },
+      { transaction },
+    );
     if (speakers) await setSpeakers(message.id, speakers, transaction);
   });
+  for (const old of [image.replaced, sound.replaced]) if (old) deleteUpload(old);
   const updated = await loadMessage(message.id);
   res.json(updated);
   runHook('updated', updated, { previousCharacterIds: current });
-});
+}
 
 /** DELETE /api/messages/:id — les fichiers joints sont supprimés avec lui. */
 const deleteMessage = handle('message', async (req, res) => {

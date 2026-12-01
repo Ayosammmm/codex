@@ -82,6 +82,31 @@ Lancement du serveur (à la racine du projet) :
 npm run start
 ```
 
+## Bot Discord : importer un roleplay ou une histoire
+
+Le dossier `discord-bot/` contient un bot qui exporte les messages d'un salon Discord, d'un message à un autre, dans un fichier JSON à importer dans Codex.
+
+1. Sur le [Discord Developer Portal](https://discord.com/developers/applications), créez une application, puis dans **Bot** :
+   - copiez le jeton (**Reset Token**) dans `DISCORD_TOKEN` du `.env` ;
+   - activez **Message Content Intent** (sans lui, le bot lit des messages vides).
+2. Mettez l'identifiant de votre serveur dans `DISCORD_GUILD_ID` (clic droit sur le serveur → Copier l'identifiant, mode développeur activé) : les commandes y apparaissent tout de suite.
+3. Installez et lancez le bot :
+   ```
+   cd discord-bot
+   npm i
+   cd ..
+   npm run bot
+   ```
+   Au démarrage, il affiche un **lien d'invitation** : ouvrez-le pour l'ajouter à votre serveur (droits : voir les salons, lire l'historique).
+4. Dans le salon du roleplay :
+   - `/codex-roleplay debut:<id> fin:<id>` : messages destinés au fil d'un lieu ;
+   - `/codex-story debut:<id> fin:<id>` : messages destinés à un nouvel épisode d'histoire.
+
+   `debut` et `fin` acceptent l'identifiant ou le lien d'un message (clic droit → Copier l'identifiant / le lien) ; les deux messages sont inclus. L'option `salon` permet de viser un autre salon. Le bot répond (à vous seul) avec le fichier.
+5. Dans Codex, pages **Roleplay** ou **Histoires** → **Importer depuis Discord** : déposez le fichier, choisissez la destination (fil d'un lieu et scène facultative, ou histoire et titre du nouvel épisode), indiquez pour chaque intervenant le personnage correspondant (existant ou créé sur place), la narration, ou de ne pas l'importer, puis décochez les messages à écarter.
+
+Les personnages des bots à webhooks (Tupperbox, PluralKit…) sont reconnus à leur nom ; un personnage du même nom dans l'univers est proposé d'office, et vos choix sont retenus pour les imports suivants. Les messages gardent leur date Discord. Les images et sons joints sont téléchargés au moment de l'import : les liens de Discord expirent, importez dans les 24 h qui suivent l'export.
+
 ## Fonctionement
 
 ### Frontend

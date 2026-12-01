@@ -10,10 +10,11 @@ const LABELS = {
   ambience: 'Nouvelle ambiance',
   'ambience:none': 'Silence : ambiance coupée',
   'ambience:reset': 'Retour à l’ambiance de départ',
+  'sound:stop': 'Son arrêté',
 };
 
 /**
- * Commande de mise en scène d'un message (/fond, /ambiance, /fin-fond, /fin-ambiance) : ce qui change à partir d'ici.
+ * Commande de mise en scène d'un message (/fond, /ambiance, /fin-fond, /fin-ambiance, /fin-son) : ce qui change à partir d'ici.
  * L'image / le son du message sont le nouveau fond / la nouvelle ambiance (vignette, nom du son).
  */
 export function MessageEffect({ message }) {

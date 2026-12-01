@@ -1,0 +1,15 @@
+{
+  "name": "codex-discord-bot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Bot Discord : exporte des messages d'un salon vers Codex (/codex-roleplay, /codex-story)",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "dotenv": "^16.6.1"
+  }
+}

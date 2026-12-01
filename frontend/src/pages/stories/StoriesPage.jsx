@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useOutletContext } from 'react-router';
-import { BookOpen, CircleAlert, Plus } from '@/components/ui/icons';
+import { BookOpen, CircleAlert, Plus, Upload } from '@/components/ui/icons';
 import { Button } from '@/components/ui/Button';
 import { cx } from '@/components/ui/cx';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
@@ -71,7 +71,14 @@ export default function StoriesPage() {
             </p>
           )}
         </div>
-        {newButton}
+        <div className={styles.headerActions}>
+          {canCreate && (
+            <Button as={Link} to={universePath(universe, 'import-discord')} icon={Upload}>
+              Importer depuis Discord
+            </Button>
+          )}
+          {newButton}
+        </div>
       </header>
 
       {stories.isPending ? (

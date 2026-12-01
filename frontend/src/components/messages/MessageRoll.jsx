@@ -1,11 +1,11 @@
-import { Coins, Dices, ImageIcon, Music } from '@/components/ui/icons';
+import { Coins, Dices, ImageIcon, Music, VolumeX } from '@/components/ui/icons';
 import { cx } from '@/components/ui/cx';
 import { describeRoll } from './commands';
 import styles from './Messages.module.scss';
 
-const ICONS = { dice: Dices, coin: Coins, background: ImageIcon, ambience: Music };
+const ICONS = { dice: Dices, coin: Coins, background: ImageIcon, ambience: Music, sound: VolumeX };
 
-/** Icône d'une commande (dés, pièce, fond, ambiance). */
+/** Icône d'une commande (dés, pièce, fond, ambiance, arrêt du son). */
 export function CommandIcon({ kind, className }) {
   const Icon = ICONS[kind] || Dices;
   return <Icon aria-hidden className={className} />;

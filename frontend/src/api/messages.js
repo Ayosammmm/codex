@@ -25,8 +25,18 @@ export const postMessages = (path, { parts, image, sound, after, before }) => {
 };
 
 export const messagesApi = {
-  /** Modifie un message : { content?, characterIds? }. */
-  update: (id, data) => request(`/messages/${id}`, { method: 'PUT', body: data }),
+  /**
+   * Modifie un message : { content?, characterIds?, image?, removeImage?, sound?, removeSound? } (`image` / `sound` :
+   * nouveaux fichiers, envoyés en multipart ; `removeImage` / `removeSound` : retire l'image / le son actuels).
+   */
+  update: (id, { image, sound, ...data }) => {
+    if (!image && !sound) return request(`/messages/${id}`, { method: 'PUT', body: data });
+    const form = new FormData();
+    for (const [key, value] of Object.entries(data)) if (value !== undefined) form.append(key, typeof value === 'string' ? value : JSON.stringify(value));
+    if (image) form.append('image', image);
+    if (sound) form.append('sound', sound);
+    return request(`/messages/${id}`, { method: 'PUT', body: form });
+  },
   remove: (id) => request(`/messages/${id}`, { method: 'DELETE' }),
   /** Récit d'un épisode : { messages, effectsBefore }. */
   episode: (episodeId) => request(`/episodes/${episodeId}/messages`),

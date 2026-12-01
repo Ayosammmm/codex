@@ -13,9 +13,9 @@ export const roleplayApi = {
   /** Sons joués dans les scènes de l'univers : [{ id, sceneId, soundPath, kind: 'ambience' | 'sound', createdAt }]. */
   sceneSounds: (universeId) => request(`/roleplay/sounds?universe_id=${universeId}`),
   messages: (placeId, { before } = {}) => request(`/roleplay/places/${placeId}/messages${before ? `?before=${before}` : ''}`),
-  /** Plusieurs messages d'un coup : { parts: [{ content, characterIds }], image? } (image jointe au dernier). */
+  /** Plusieurs messages d'un coup : { parts: [{ content, characterIds }], image?, after?, before? } (image jointe au dernier ; `after` / `before` : insérés après / avant ce message). */
   createMessages: (placeId, data) => postMessages(`/roleplay/places/${placeId}/messages`, data),
-  /** Messages écrits directement dans une scène hors roleplay (même format). */
+  /** Messages écrits depuis l'édition d'une scène (même format) : hors roleplay, ou insérés (`after` / `before`) dans une scène du roleplay. */
   createSceneMessages: (sceneId, data) => postMessages(`/roleplay/scenes/${sceneId}/messages`, data),
   updateMessage: messagesApi.update,
   deleteMessage: messagesApi.remove,
@@ -133,9 +133,15 @@ export function applyRoleplayEvent(queryClient, event) {
   const data = queryClient.getQueryData(key);
   if (data) {
     if (type === 'message:created') {
-      // Page 0 = la plus récente ; pas de doublon si la réponse de l'API est déjà arrivée
-      queryClient.setQueryData(key, updatePages(data, (msgs, i) =>
-        i === 0 && !data.pages.some((p) => p.messages.some((m) => m.id === event.message.id)) ? [...msgs, event.message] : msgs));
+      // Pas de doublon si la réponse de l'API est déjà arrivée. Page 0 = la plus récente ; un message inséré (ordre de
+      // lecture `sortKey`) va dans la page chargée qui couvre sa place, sinon il n'est pas encore chargé.
+      const { message } = event;
+      if (!data.pages.some((p) => p.messages.some((m) => m.id === message.id))) {
+        const target = data.pages.findIndex((p) => p.messages.length && message.sortKey >= p.messages[0].sortKey);
+        const index = target === -1 && !data.pages.some((p) => p.messages.length) ? 0 : target;
+        queryClient.setQueryData(key, updatePages(data, (msgs, i) =>
+          i === index ? [...msgs, message].sort((a, b) => a.sortKey - b.sortKey || a.id - b.id) : msgs));
+      }
     } else if (type === 'message:updated') {
       queryClient.setQueryData(key, updatePages(data, (msgs) => msgs.map((m) => (m.id === event.message.id ? event.message : m))));
     } else if (type === 'message:deleted') {

@@ -12,6 +12,7 @@ import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { Field, Input } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { MessageComposer } from '@/components/messages/MessageComposer';
+import { useMessageInsertion } from '@/components/messages/useMessageInsertion';
 import { RpMessage } from '@/components/roleplay/RpMessage';
 import { continuesMessage } from '@/components/messages/markup';
 import styles from '@/components/messages/Messages.module.scss';
@@ -48,6 +49,23 @@ export default function RpSceneEditPage() {
     [characters, canEdit],
   );
 
+  const charactersById = useMemo(() => new Map(characters.map((c) => [c.id, c])), [characters]);
+  const send = (sent, position) =>
+    messageMutations.createMany.mutateAsync({ ...sent, ...position }).catch((err) => {
+      toast.error(err.message);
+      throw err;
+    });
+  const composerProps = {
+    characters: playable,
+    storageKey: `codex.rpSpeakers.scene.${sceneId}`,
+    onError: toast.error,
+    sending: messageMutations.createMany.isPending,
+    soundEnabled: soundOn,
+  };
+  // Insertion avant / après un message (commune avec les récits d'épisodes et les fils : useMessageInsertion).
+  // Scène du roleplay : les messages insérés vont aussi dans le fil du lieu, à la même place.
+  const insertion = useMessageInsertion({ charactersById, composerProps, onSend: send, enabled: canCreate });
+
   const viewHref = universePath(universe, `roleplay/scenes/${sceneId}`);
   if (isPending) return <Spinner label="Chargement de la scène…" />;
   if (error || !canCreate) {
@@ -64,7 +82,6 @@ export default function RpSceneEditPage() {
   }
 
   const place = places.find((p) => p.id === scene.placeId);
-  const charactersById = new Map(characters.map((c) => [c.id, c]));
   const placesById = new Map(places.map((p) => [p.id, p]));
   const episodeOptions = episodes.map((e) => ({ value: e.id, label: [e.stories?.[0]?.name, e.title].filter(Boolean).join(' — ') }));
   const canDelete = isAdmin || scene.createdBy === user?.id;
@@ -120,7 +137,8 @@ export default function RpSceneEditPage() {
             <>
               Ces messages viennent du fil{' '}
               {place ? <Link to={universePath(universe, `roleplay/lieux/${place.id}`)}>{place.name}</Link> : 'du lieu'} : les modifier ici les modifie
-              aussi dans le fil. Pour en ajouter ou en retirer, ouvrez le fil puis « Éditeur de scènes ».
+              aussi dans le fil, et un message inséré avant / après un autre s’y ajoute à la même place. Pour reprendre ou retirer des
+              messages du fil, ouvrez-le puis « Éditeur de scènes ».
             </>
           )}
         </p>
@@ -138,11 +156,13 @@ export default function RpSceneEditPage() {
                 hideHrp={false}
                 continued={continuesMessage(messages[i - 1], m) && !m.travels?.arrivals.length && !messages[i - 1].travels?.departures.length}
                 canManage={isAdmin || m.author?.id === user?.id}
-                onSave={(content) => messageMutations.update.mutateAsync({ id: m.id, data: { content } }).catch((err) => toast.error(err.message))}
+                soundEnabled={soundOn}
+                onSave={(data) => messageMutations.update.mutateAsync({ id: m.id, data }).catch((err) => toast.error(err.message))}
                 onDelete={() => {
                   const note = scene.standalone ? '' : ' Il sera aussi supprimé du fil du lieu.';
                   if (window.confirm(`Supprimer ce message ?${note}`)) messageMutations.remove.mutate(m.id, { onError: (err) => toast.error(err.message) });
                 }}
+                {...insertion.props(m)}
               />
             ))
           )}
@@ -150,20 +170,7 @@ export default function RpSceneEditPage() {
 
         {scene.standalone && (
           <div className={styles.sceneComposer}>
-            <MessageComposer
-              key={scene.id}
-              characters={playable}
-              storageKey={`codex.rpSpeakers.scene.${scene.id}`}
-              onSend={(data) =>
-                messageMutations.createMany.mutateAsync(data).catch((err) => {
-                  toast.error(err.message);
-                  throw err;
-                })
-              }
-              onError={toast.error}
-              sending={messageMutations.createMany.isPending}
-              soundEnabled={soundOn}
-            />
+            <MessageComposer key={scene.id} {...composerProps} onSend={(sent) => send(sent)} />
           </div>
         )}
       </section>

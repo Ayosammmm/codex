@@ -89,6 +89,8 @@ async function authorize(req, res, next) {
     // (marquer un fil comme lu : tout compte connecté, lecteurs compris)
     if (resource === "roleplay") return hasRole(req.user, "editor") || (id === "places" && subId === "read") ? next() : deny();
     if (resource === "messages") return hasRole(req.user, "editor") ? next() : deny();
+    // Import Discord : éditeurs et admins ; droits sur le lieu / l'histoire et les personnages dans le contrôleur
+    if (resource === "imports") return hasRole(req.user, "editor") ? next() : deny();
 
     // --- Collections : le référentiel est réservé aux admins, les liens d'une entité suivent ses droits ---
     if (resource === "collections") {

@@ -30,6 +30,10 @@ export const RP_COMMANDS = [
     hint: 'Joignez le son de la nouvelle ambiance (sans son : silence) · commentaire facultatif…',
   },
   { command: 'fin-ambiance', kind: 'ambience', label: 'Revenir à l’ambiance de départ', keywords: ['retirer'], needsSound: true, hint: 'Retour à l’ambiance de départ · commentaire facultatif…' },
+  {
+    command: 'fin-son', kind: 'sound', label: 'Arrêter le son en cours (visual novel)', keywords: ['stop', 'musique', 'son', 'arreter'], needsSound: true,
+    hint: 'Arrête le son qui joue en boucle dans le visual novel · commentaire facultatif…',
+  },
 ];
 
 export const findCommand = (command) => RP_COMMANDS.find((c) => c.command === command);

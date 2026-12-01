@@ -50,6 +50,7 @@ const modsRoutes = require("./routes/modsRoutes");
 const customEntitiesRoutes = require("./routes/customEntitiesRoutes");
 const entityMetadataRoutes = require("./routes/entityMetadataRoutes");
 const modRecordsRoutes = require("./routes/modRecordsRoutes");
+const importsRoutes = require("./routes/importsRoutes");
 const { serveModFiles } = require("./services/modFiles");
 const { serveThumbnail, pruneThumbnails } = require("./services/thumbnails");
 
@@ -60,8 +61,11 @@ const RAW_BODY = new Set(["/api/universes/import", "/api/mods"]);
 const jsonParser = express.json();
 // Données des pages de mods (ex. simulations complètes), textes riches en lot : corps plus volumineux
 const largeJsonParser = express.json({ limit: "5mb" });
+// Import de messages Discord : des milliers de messages d'un coup
+const importJsonParser = express.json({ limit: "25mb" });
 app.use((req, res, next) => {
   if (RAW_BODY.has(req.path) && req.method === "POST") return next();
+  if (req.path.startsWith("/api/imports/")) return importJsonParser(req, res, next);
   if (req.path.startsWith("/api/mod-records") || req.path.endsWith("/rich-links")) return largeJsonParser(req, res, next);
   return jsonParser(req, res, next);
 });
@@ -89,6 +93,7 @@ app.use("/api/mods", modsRoutes);
 app.use("/api/custom-entities", customEntitiesRoutes);
 app.use("/api/entity-metadata", entityMetadataRoutes);
 app.use("/api/mod-records", modRecordsRoutes);
+app.use("/api/imports", importsRoutes);
 app.use("/api/universes", universesRoutes);
 app.use("/api/creatures", creaturesRoutes);
 app.use("/api/episodes", episodesRoutes);

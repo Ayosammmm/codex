@@ -13,6 +13,7 @@ const { randomInt } = require('crypto');
  *   /ambiance      'ambience'          son joint = nouvelle ambiance ('ambience:none' sans son : silence)
  *   /fin-fond      'background:reset'  retour au fond du lieu
  *   /fin-ambiance  'ambience:reset'    retour à l'ambiance du lieu
+ *   /fin-son       'sound:stop'        arrête le son de message qui joue en boucle (visual novel)
  * La liste affichée dans la saisie est dans frontend/src/components/roleplay/rpCommands.js.
  */
 
@@ -27,6 +28,7 @@ const EFFECTS = {
   'fin-fond': 'background:reset',
   ambiance: 'ambience',
   'fin-ambiance': 'ambience:reset',
+  'fin-son': 'sound:stop',
 };
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });

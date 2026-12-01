@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Pause, Play, RotateCcw, X } from '@/components/ui/icons';
 import { IMG, uploadUrl } from '@/api/client';
@@ -8,13 +8,48 @@ import { AmbientSound } from '@/components/sound/AmbientSound';
 import { soundName } from '@/components/sound/soundFiles';
 import { isHexColor, readableTextOn } from '@/theme/color';
 import { cx } from '@/components/ui/cx';
-import { parseRp, shoutLevel } from './markup';
+import { parseRp, shoutLevel, splitLongText } from './markup';
 import { MessageText } from './Message';
 import { messageSpeakers } from './unknownSpeakers';
 import { MessageRoll } from './MessageRoll';
 import { MessageBackdrop } from './MessageBackdrop';
 import { activeEffects } from './commands';
 import styles from './Messages.module.scss';
+
+// Apparition du texte, lettre par lettre (sans animation si l'utilisateur réduit les animations)
+const CHARS_PER_SECOND = 120;
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Lettres affichées du passage `text` à l'étape `index` : elles apparaissent une par une, à CHARS_PER_SECOND.
+ * Renvoie { shown, rest, typing, finish } : `finish()` affiche tout de suite le reste.
+ */
+function useTypewriter(text, index) {
+  const chars = useMemo(() => Array.from(text), [text]);
+  // Lettres affichées, pour une étape donnée (autre étape : on repart de zéro)
+  const [typed, setTyped] = useState({ index, count: 0 });
+  const count = typed.index === index ? typed.count : 0;
+  const instant = reducedMotion();
+  useEffect(() => {
+    if (instant || !chars.length) return undefined;
+    const start = performance.now();
+    let frame;
+    const tick = (now) => {
+      const n = Math.min(chars.length, Math.floor(((now - start) / 1000) * CHARS_PER_SECOND) + 1);
+      setTyped((t) => (t.index === index && t.count >= n ? t : { index, count: n }));
+      if (n < chars.length) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [chars, index, instant]);
+  const shownCount = instant ? chars.length : count;
+  return {
+    shown: chars.slice(0, shownCount).join(''),
+    rest: chars.slice(shownCount).join(''),
+    typing: shownCount < chars.length,
+    finish: () => setTyped({ index, count: Infinity }),
+  };
+}
 
 // Volume des sons des messages, joués par-dessus l'ambiance
 const MESSAGE_SOUND_VOLUME = 0.8;
@@ -23,12 +58,16 @@ const MESSAGE_SOUND_VOLUME = 0.8;
 const readableMessages = (messages) => messages.filter((m) => !m.isHrp && !(m.effect && !m.content.trim() && !m.roll));
 
 /**
- * Étapes de lecture : chaque passage d'un message (dialogue, action, pensée…) est lu à part.
+ * Étapes de lecture : chaque passage d'un message (dialogue, action, pensée…) est lu à part, et un passage trop long
+ * en plusieurs fois (voir splitLongText).
  * [{ message, segment (null : message sans texte, ex. un jet seul), first, last, number (n° du message) }]
  */
 function readingSteps(messages) {
   return readableMessages(messages).flatMap((message, number) => {
-    const segments = parseRp(message.content, { plain: message.characterIds.length ? 'dialogue' : 'narration' }).filter((s) => s.type !== 'hrp');
+    const segments = parseRp(message.content, { plain: message.characterIds.length ? 'dialogue' : 'narration' })
+      .filter((s) => s.type !== 'hrp')
+      // Passage trop long pour la boîte : lu en plusieurs fois, coupé en fin de phrase
+      .flatMap((s) => splitLongText(s.text).map((text) => ({ ...s, text })));
     if (!segments.length) return [{ message, segment: null, first: true, last: true, number }];
     return segments.map((segment, i) => ({ message, segment, first: i === 0, last: i === segments.length - 1, number }));
   });
@@ -61,6 +100,7 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
   const ended = index >= steps.length;
   const step = steps[Math.min(index, steps.length - 1)];
   const current = step?.message;
+  const typewriter = useTypewriter(ended ? '' : step?.segment?.text || '', index);
 
   // --- Fond et ambiance en vigueur au message lu ---
   // Commandes déjà passées, dans l'ordre de lecture (un message inséré n'a pas forcément l'id le plus petit)
@@ -80,6 +120,15 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
     audio.dataset.name = soundName(message.soundPath);
     audio.volume = MESSAGE_SOUND_VOLUME;
     audio.play().catch(() => {});
+  };
+  // /fin-son : le son en boucle s'arrête (et son petit bouton disparaît)
+  const stopSfx = () => {
+    const audio = sfxRef.current;
+    if (!audio) return;
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    setSfx(null);
   };
   const toggleSfx = () => {
     const audio = sfxRef.current;
@@ -102,8 +151,17 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
     setIndex(target);
     // Premier passage d'un message, en avançant (ou en recommençant depuis la fin) : revenir en arrière ne relance pas les sons
     const upcoming = steps[target];
-    if (upcoming?.first && (target > index || ended)) playFor(upcoming.message);
+    if (upcoming?.first && (target > index || ended)) {
+      // Commandes /fin-son passées depuis le message lu (les commandes sans texte ne sont pas des étapes), lui compris
+      const from = ended ? 0 : messages.indexOf(current) + 1;
+      const passed = messages.slice(from, messages.indexOf(upcoming.message) + 1);
+      if (passed.some((m) => m.effect === 'sound:stop')) stopSfx();
+      playFor(upcoming.message);
+    }
   };
+
+  // Avancer : texte en cours d'apparition affiché d'un coup, sinon passage suivant
+  const advance = () => (typewriter.typing ? typewriter.finish() : go(index + 1));
 
   // Clavier (réabonné à chaque rendu : `go` et `index` à jour)
   useEffect(() => {
@@ -111,7 +169,7 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
       if (e.target.closest?.('input, textarea, select')) return;
       // Bouton qui a le focus : Espace / Entrée le cliquent déjà
       if (e.target.closest?.('button') && (e.key === ' ' || e.key === 'Enter')) return;
-      if (['ArrowRight', ' ', 'Enter', 'PageDown'].includes(e.key)) go(index + 1);
+      if (['ArrowRight', ' ', 'Enter', 'PageDown'].includes(e.key)) advance();
       else if (['ArrowLeft', 'Backspace', 'PageUp'].includes(e.key)) go(index - 1);
       else if (e.key === 'Home') go(0);
       else if (e.key === 'Escape') onClose();
@@ -144,7 +202,7 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
   }, []);
 
   return (
-    <div className={styles.vn} role="dialog" aria-modal="true" aria-label={`Visual novel : ${title}`} onClick={() => !ended && go(index + 1)}>
+    <div className={styles.vn} role="dialog" aria-modal="true" aria-label={`Visual novel : ${title}`} onClick={() => !ended && advance()}>
       <MessageBackdrop image={background} color={effects.background === 'place' ? backdrop?.color : null} vivid />
 
       <header className={styles.vnTop} onClick={stop}>
@@ -232,17 +290,28 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
             {step.segment && (
               <p
                 key={index}
-                className={cx(styles.vnLine, styles[LINE_STYLES[step.segment.type]], shoutLevel(step.segment) > 0 && styles[`vnShout${shoutLevel(step.segment)}`])}
+                className={cx(styles.vnLine, styles[LINE_STYLES[step.segment.type]], shoutLevel(step.segment) > 0 && styles[`vnShout${shoutLevel(step.segment)}`], step.segment.heading && styles[`heading${step.segment.heading}`])}
               >
-                <MessageText text={step.segment.text} />
+                <span className="sr-only">
+                  <MessageText text={step.segment.text} />
+                </span>
+                {/* Lettres apparues ; le reste, invisible, garde la place du texte complet (la boîte ne bouge pas) */}
+                <span aria-hidden>
+                  <MessageText text={typewriter.shown} />
+                  {typewriter.typing && (
+                    <span className={styles.vnUntyped}>
+                      <MessageText text={typewriter.rest} />
+                    </span>
+                  )}
+                </span>
               </p>
             )}
-            {step.last && current.roll && <MessageRoll roll={current.roll} />}
+            {step.last && current.roll && !typewriter.typing && <MessageRoll roll={current.roll} />}
             <div className={styles.vnNav} onClick={stop}>
               <button type="button" className={styles.vnIconButton} onClick={() => go(index - 1)} disabled={index === 0} aria-label="Message précédent (←)" title="Précédent (←)">
                 <ChevronLeft aria-hidden />
               </button>
-              <button type="button" className={styles.vnIconButton} onClick={() => go(index + 1)} aria-label="Message suivant (→)" title="Suivant (→, Espace)">
+              <button type="button" className={styles.vnIconButton} onClick={advance} aria-label="Message suivant (→)" title="Suivant (→, Espace)">
                 <ChevronRight aria-hidden />
               </button>
             </div>
