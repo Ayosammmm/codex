@@ -16,7 +16,7 @@ const {
 
 /*
  * Bot Discord de Codex : exporte les messages d'un salon, d'un message à un autre (inclus), dans un fichier JSON
- * à importer dans Codex (page « Importer depuis Discord » d'un univers : bouton sur les pages Roleplay et Histoires).
+ * à importer dans Codex (page « Importer depuis Discord » d'un univers, ouverte depuis la page cachée /devtools).
  * - /codex-roleplay debut fin [salon] : pour un fil de lieu du roleplay ;
  * - /codex-story debut fin [salon]    : pour un nouvel épisode d'histoire.
  * Les deux produisent le même format (seul `kind` change : destination proposée par défaut dans Codex).
@@ -173,13 +173,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
     const file = new AttachmentBuilder(Buffer.from(JSON.stringify(data, null, 2)), { name: `codex-${cmd.kind}-${channel.name || channel.id}-${fromId}.json` });
     const speakers = data.speakers.map((s) => `• ${s.name}${s.webhook ? '' : ' (compte)'} : ${s.count}`).join('\n');
-    const where = cmd.kind === 'roleplay' ? 'Roleplay' : 'Histoires';
     await interaction.editReply({
       content: [
         `**${data.messages.length} messages** exportés depuis <#${channel.id}>.`,
         speakers.slice(0, 1500),
         '',
-        `Importez ce fichier dans Codex : page **${where}** de votre univers → **Importer depuis Discord**.`,
+        'Importez ce fichier dans Codex : page **/devtools** → choisir l’univers → **Importer depuis Discord**.',
         'Les images jointes sont récupérées à l’import : importez dans les 24 h.',
       ].join('\n'),
       files: [file],

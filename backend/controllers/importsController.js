@@ -7,10 +7,11 @@ const Episode = require('../models/Episode');
 const Story = require('../models/Story');
 const EpisodeCharacter = require('../models/EpisodeCharacter');
 const { RpScene } = require('../models/Roleplay');
-const { literal } = require('sequelize');
+const { Op, literal } = require('sequelize');
 const { Message, MessageCharacter, isHrpContent } = require('../models/Message');
 const { isAdmin, canEditEntity } = require('../services/auth');
 const { broadcast } = require('../services/realtime');
+const { keysByDate } = require('../services/chronology');
 const { httpError, toId, handle } = require('../services/messages');
 const { MAX_IMAGE_SIZE } = require('../middlewares/upload');
 
@@ -107,39 +108,23 @@ async function prepareRows(list, folder) {
 }
 
 /**
- * Clés d'ordre de lecture (`sortKey`, voir services/messages.js) des lignes importées dans le fil d'un lieu, pour qu'elles
- * prennent leur place selon leur date parmi les messages déjà là : chaque ligne va juste avant le premier message du fil
- * plus récent qu'elle ; les lignes d'un même intervalle s'y répartissent dans l'ordre. Plus récentes que tout le fil :
- * pas de clé (à la fin, dans l'ordre d'écriture). `rows` : triées par date.
+ * Clés d'ordre de lecture (`sortKey`, voir services/messages.js) des lignes importées dans un fil, pour qu'elles prennent
+ * leur place selon leur date parmi TOUS les messages des fils de l'univers (pas seulement ceux du lieu) : les clés se
+ * comparent d'un fil à l'autre (déplacements, lieu actuel des personnages), un vieux message ne doit donc pas passer
+ * après des messages plus récents d'autres lieux. Placement : services/chronology.js (les messages insérés à la main,
+ * datés de leur écriture, n'y faussent rien). Plus récentes que tout : pas de clé (à la fin, dans l'ordre d'écriture).
+ * Les messages d'un fil étant une partie de cet ordre, l'ordre du fil est lui aussi respecté.
+ * `rows` : triées par date.
  */
-async function threadKeys(placeId, rows, transaction) {
+async function chronologicalKeys(universeId, rows, transaction) {
   const thread = await Message.findAll({
-    where: { placeId, offThread: false },
+    where: { universe_id: universeId, offThread: false, placeId: { [Op.ne]: null } },
     attributes: ['id', 'sortKey', 'createdAt'],
     order: [[READING_KEY, 'ASC'], ['id', 'ASC']],
     raw: true,
     transaction,
   });
-  const keyOf = (m) => m.sortKey ?? m.id;
-  // Intervalle de chaque ligne : index du premier message du fil plus récent qu'elle (thread.length : à la fin)
-  let gap = 0;
-  const gaps = rows.map((r) => {
-    while (gap < thread.length && new Date(thread[gap].createdAt) <= r.createdAt) gap += 1;
-    return gap;
-  });
-  const keys = new Array(rows.length).fill(null);
-  for (let i = 0; i < rows.length;) {
-    let j = i;
-    while (j < rows.length && gaps[j] === gaps[i]) j += 1;
-    const g = gaps[i];
-    if (g < thread.length) {
-      const hi = keyOf(thread[g]);
-      const lo = g > 0 ? keyOf(thread[g - 1]) : hi - 1;
-      for (let k = i; k < j; k += 1) keys[k] = lo + ((hi - lo) * (k - i + 1)) / (j - i + 1);
-    }
-    i = j;
-  }
-  return keys;
+  return keysByDate(thread, rows.map((r) => r.createdAt));
 }
 
 /** Destination : vérifie les droits, renvoie { folder, create(transaction, rows) → { values, sortKeys?, result }, done }. */
@@ -164,7 +149,7 @@ async function resolveTarget(user, universeId, target, characterIds) {
         return {
           values: { placeId: place.id, sceneId: scene?.id ?? null, offThread: false },
           // Messages plus anciens que la fin du fil : à leur place, selon leur date
-          sortKeys: await threadKeys(place.id, rows, transaction),
+          sortKeys: await chronologicalKeys(universeId, rows, transaction),
           result: { placeId: place.id, sceneId: scene?.id ?? null },
         };
       },

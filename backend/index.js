@@ -51,6 +51,7 @@ const customEntitiesRoutes = require("./routes/customEntitiesRoutes");
 const entityMetadataRoutes = require("./routes/entityMetadataRoutes");
 const modRecordsRoutes = require("./routes/modRecordsRoutes");
 const importsRoutes = require("./routes/importsRoutes");
+const devtoolsRoutes = require("./routes/devtoolsRoutes");
 const { serveModFiles } = require("./services/modFiles");
 const { serveThumbnail, pruneThumbnails } = require("./services/thumbnails");
 
@@ -94,6 +95,7 @@ app.use("/api/custom-entities", customEntitiesRoutes);
 app.use("/api/entity-metadata", entityMetadataRoutes);
 app.use("/api/mod-records", modRecordsRoutes);
 app.use("/api/imports", importsRoutes);
+app.use("/api/devtools", devtoolsRoutes);
 app.use("/api/universes", universesRoutes);
 app.use("/api/creatures", creaturesRoutes);
 app.use("/api/episodes", episodesRoutes);

@@ -103,7 +103,7 @@ Le dossier `discord-bot/` contient un bot qui exporte les messages d'un salon Di
    - `/codex-story debut:<id> fin:<id>` : messages destinés à un nouvel épisode d'histoire.
 
    `debut` et `fin` acceptent l'identifiant ou le lien d'un message (clic droit → Copier l'identifiant / le lien) ; les deux messages sont inclus. L'option `salon` permet de viser un autre salon. Le bot répond (à vous seul) avec le fichier.
-5. Dans Codex, pages **Roleplay** ou **Histoires** → **Importer depuis Discord** : déposez le fichier, choisissez la destination (fil d'un lieu et scène facultative, ou histoire et titre du nouvel épisode), indiquez pour chaque intervenant le personnage correspondant (existant ou créé sur place), la narration, ou de ne pas l'importer, puis décochez les messages à écarter.
+5. Dans Codex, page cachée **/devtools** (super admins) → choisir l'univers → **Importer depuis Discord** : déposez le fichier, choisissez la destination (fil d'un lieu et scène facultative, ou histoire et titre du nouvel épisode), indiquez pour chaque intervenant le personnage correspondant (existant ou créé sur place), la narration, ou de ne pas l'importer, puis décochez les messages à écarter.
 
 Les personnages des bots à webhooks (Tupperbox, PluralKit…) sont reconnus à leur nom ; un personnage du même nom dans l'univers est proposé d'office, et vos choix sont retenus pour les imports suivants. Les messages gardent leur date Discord. Les images et sons joints sont téléchargés au moment de l'import : les liens de Discord expirent, importez dans les 24 h qui suivent l'export.
 

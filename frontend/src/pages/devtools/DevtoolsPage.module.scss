@@ -1,0 +1,47 @@
+// Outils de test (DevtoolsPage.jsx)
+@use '@/styles/mixins' as *;
+
+.tools {
+  display: grid;
+  gap: space(4);
+  margin-top: space(8);
+}
+
+.tool {
+  @include card(var(--r-lg));
+  display: grid;
+  gap: space(3);
+  padding: space(5);
+
+  h2 {
+    font-size: 1.125rem;
+  }
+}
+
+.meta {
+  font-size: 0.875rem;
+  color: var(--fg-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: space(2);
+}
+
+.report {
+  display: grid;
+  gap: space(2);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+
+  ul {
+    margin: space(1) 0 0;
+    padding-left: space(5);
+    color: var(--fg-muted);
+  }
+
+  progress {
+    width: 100%;
+  }
+}

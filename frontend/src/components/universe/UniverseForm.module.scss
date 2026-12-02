@@ -62,6 +62,40 @@
   font-size: 1.125rem;
 }
 
+// Volet fermable : l'en-tête entier ouvre / ferme
+.sectionToggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: space(3);
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.sectionChevron {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--fg-muted);
+  transition: transform 0.2s ease;
+
+  .sectionClosed & {
+    transform: rotate(-90deg);
+  }
+}
+
+// Volet fermé : plus de filet sous l'en-tête
+.sectionClosed .sectionHeader {
+  border-bottom: none;
+}
+
 .sectionDescription {
   margin-top: 0.125rem;
   font-size: 0.875rem;

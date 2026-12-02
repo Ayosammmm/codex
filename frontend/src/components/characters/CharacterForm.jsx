@@ -186,7 +186,7 @@ export function CharacterForm({ universe, character, state, refs, modules, error
         </FormSection>
 
         {modules.personality && (
-          <FormSection id="personnalite" title="Personnalité" description="Le caractère du personnage, définis par 24 forces de caractère regroupés en 6 vertues">
+          <FormSection id="personnalite" title="Personnalité" collapsible defaultOpen={false} description="Le caractère du personnage, définis par 24 forces de caractère regroupés en 6 vertues">
             <DevelopmentField
               value={form.development}
               note={form.developmentNote}

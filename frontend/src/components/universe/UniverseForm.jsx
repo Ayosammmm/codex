@@ -1,4 +1,5 @@
-import { Check, Lock } from '@/components/ui/icons';
+import { useEffect, useState } from 'react';
+import { Check, ChevronDown, Lock } from '@/components/ui/icons';
 import { IMG, uploadUrl } from '@/api/client';
 import { MODULE_TREE } from '@/config/modules';
 import { COLOR_ROLES, THEMES, getTheme } from '@/theme/themes';
@@ -19,14 +20,43 @@ import entityStyles from '@/components/entity/EntityForm.module.scss';
 // Mise en page
 // ---------------------------------------------------------------------------
 
-export function FormSection({ id, title, description, children }) {
+/**
+ * Section d'un formulaire d'édition (univers, entités) : titre, description, contenu.
+ * `collapsible` : volet que l'on ferme / ouvre en cliquant son en-tête ; `defaultOpen` : ouvert au départ (oui par défaut).
+ * Fermé, son contenu reste monté (masqué) : les valeurs saisies sont gardées. Il s'ouvre aussi quand on y va par le
+ * sommaire (lien #id).
+ */
+export function FormSection({ id, title, description, collapsible = false, defaultOpen = true, children }) {
+  // Ouvert au départ, ou visé par l'adresse (#id)
+  const [open, setOpen] = useState(() => !collapsible || defaultOpen || window.location.hash === `#${id}`);
+  const shown = !collapsible || open;
+
+  // Lien du sommaire vers ce volet (ou adresse qui le vise) : il s'ouvre
+  useEffect(() => {
+    if (!collapsible) return undefined;
+    const onClick = (e) => {
+      if (e.target.closest?.(`a[href="#${id}"]`)) setOpen(true);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [collapsible, id]);
+
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className={styles.section}>
+    <section id={id} aria-labelledby={`${id}-title`} className={cx(styles.section, collapsible && !open && styles.sectionClosed)}>
       <header className={styles.sectionHeader}>
-        <h2 id={`${id}-title`} className={styles.sectionTitle}>{title}</h2>
+        {collapsible ? (
+          <h2 id={`${id}-title`} className={styles.sectionTitle}>
+            <button type="button" className={styles.sectionToggle} aria-expanded={open} aria-controls={`${id}-body`} onClick={() => setOpen((v) => !v)}>
+              {title}
+              <ChevronDown aria-hidden className={styles.sectionChevron} />
+            </button>
+          </h2>
+        ) : (
+          <h2 id={`${id}-title`} className={styles.sectionTitle}>{title}</h2>
+        )}
         {description && <p className={styles.sectionDescription}>{description}</p>}
       </header>
-      <div className={styles.sectionBody}>{children}</div>
+      <div id={`${id}-body`} className={styles.sectionBody} hidden={!shown}>{children}</div>
     </section>
   );
 }

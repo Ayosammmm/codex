@@ -24,7 +24,7 @@ import page from '../Page.module.scss';
 import styles from './DiscordImportPage.module.scss';
 
 /*
- * Import de messages Discord (/import-discord) : fichier JSON produit par le bot (discord-bot/, commandes
+ * Import de messages Discord (/import-discord, ouvert depuis la page cachée /devtools, super admins) : fichier JSON produit par le bot (discord-bot/, commandes
  * /codex-roleplay et /codex-story). Étapes :
  * 1. le fichier ;
  * 2. la destination : fil d'un lieu (scène facultative), ou nouvel épisode d'une histoire ;
@@ -35,9 +35,13 @@ import styles from './DiscordImportPage.module.scss';
 
 const MODES = [
   { value: 'character', label: 'Personnage' },
+  { value: 'unknown', label: 'Inconnu (/???)' },
   { value: 'narration', label: 'Narration (sans personnage)' },
   { value: 'ignore', label: 'Ne pas importer' },
 ];
+
+// Inconnus proposés : « ??? », « ??? 2 »… (/???, /???2… dans le roleplay)
+const UNKNOWN_OPTIONS = UNKNOWN_SPEAKERS.map((u) => ({ value: -u.id, label: characterName(u) }));
 
 const memoryKey = (universeId) => `codex.discordImport.${universeId}`;
 const loadMemory = (universeId) => {
@@ -75,10 +79,12 @@ function initialMapping(speakers, characters, memory) {
   for (const c of characters) {
     for (const name of [characterName(c), c.firstname]) if (name) byName.set(normalizeText(name), c.id);
   }
-  const ids = new Set([...characters, ...UNKNOWN_SPEAKERS].map((c) => c.id));
+  const ids = new Set(characters.map((c) => c.id));
   return Object.fromEntries(
     speakers.map((s) => {
       const remembered = memory[s.key];
+      // Ancien format : inconnu choisi parmi les personnages (id négatif)
+      if (remembered?.mode === 'character' && remembered.characterId < 0) return [s.key, { mode: 'unknown', slot: -remembered.characterId }];
       if (remembered && (remembered.mode !== 'character' || ids.has(remembered.characterId))) return [s.key, remembered];
       const match = byName.get(normalizeText(s.name));
       if (match) return [s.key, { mode: 'character', characterId: match }];
@@ -124,8 +130,8 @@ export default function DiscordImportPage() {
 
   return (
     <main className={`${page.main} ${page.mainSpaced}`}>
-      <Link to={universePath(universe, kinds[0].value === 'roleplay' ? 'roleplay' : 'histoires')} className={page.backLink}>
-        <ArrowLeft aria-hidden /> Retour
+      <Link to="/devtools" className={page.backLink}>
+        <ArrowLeft aria-hidden /> Outils de test
       </Link>
       <h1 className={page.title}>Importer depuis Discord</h1>
       <p className={page.lead}>
@@ -175,11 +181,7 @@ function ImportForm({ universe, data, kinds, characters }) {
   const [pending, setPending] = useState(false);
 
   const characterOptions = useMemo(
-    () => [
-      ...[...characters].sort((a, b) => characterName(a).localeCompare(characterName(b), 'fr')).map((c) => ({ value: c.id, label: characterName(c) })),
-      // Inconnus (« ??? ») : comme la commande /??? du roleplay
-      ...UNKNOWN_SPEAKERS.map((u) => ({ value: u.id, label: characterName(u), description: 'Personnage inconnu' })),
-    ],
+    () => [...characters].sort((a, b) => characterName(a).localeCompare(characterName(b), 'fr')).map((c) => ({ value: c.id, label: characterName(c) })),
     [characters],
   );
   const placeOptions = [...places].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((p) => ({ value: p.id, label: p.name }));
@@ -204,7 +206,9 @@ function ImportForm({ universe, data, kinds, characters }) {
     try {
       const messages = kept.map((m) => {
         const map = mapping[m.speaker];
-        return { content: m.content, characterIds: map.mode === 'character' ? [map.characterId] : [], createdAt: m.createdAt, attachments: m.attachments || [] };
+        // Inconnu : id négatif (-1 pour « ??? », -2 pour « ??? 2 »…), comme /??? dans le roleplay
+        const characterIds = map.mode === 'character' ? [map.characterId] : map.mode === 'unknown' ? [-(map.slot || 1)] : [];
+        return { content: m.content, characterIds, createdAt: m.createdAt, attachments: m.attachments || [] };
       });
       const target = kind === 'roleplay' ? { type: 'place', placeId, sceneTitle: sceneTitle.trim() } : { type: 'episode', storyId, episodeTitle: episodeTitle.trim() };
       const result = await importsApi.discord({ universeId: universe.id, target, messages });
@@ -275,7 +279,9 @@ function ImportForm({ universe, data, kinds, characters }) {
             const map = mapping[m.speaker];
             const ignored = map?.mode === 'ignore';
             const speaker = map?.mode === 'character' && map.characterId ? speakerOf(charactersById, map.characterId) : null;
-            const who = map?.mode === 'character' ? (speaker ? characterName(speaker) : 'Personnage à choisir') : map?.mode === 'narration' ? 'Narration' : 'Ignoré';
+            const who = map?.mode === 'character' ? (speaker ? characterName(speaker) : 'Personnage à choisir')
+              : map?.mode === 'unknown' ? characterName(speakerOf(charactersById, -(map.slot || 1)))
+                : map?.mode === 'narration' ? 'Narration' : 'Ignoré';
             return (
               <li key={m.id} className={cx(styles.message, !isKept(m) && styles.messageOff)}>
                 <input
@@ -336,6 +342,12 @@ function SpeakerRow({ universe, speaker, value, characterOptions, onChange }) {
         </span>
       </div>
       <Select options={MODES} value={value?.mode} onChange={(mode) => onChange({ mode })} aria-label={`Correspondance de ${speaker.name}`} />
+      {value?.mode === 'unknown' && (
+        // Deux intervenants sur le même inconnu : un seul personnage inconnu ; « ??? 2 »… pour les distinguer
+        <div className={styles.speakerCharacter}>
+          <Select options={UNKNOWN_OPTIONS} value={value.slot || 1} onChange={(slot) => onChange({ slot: Number(slot) })} aria-label={`Inconnu de ${speaker.name}`} />
+        </div>
+      )}
       {value?.mode === 'character' && (
         <div className={styles.speakerCharacter}>
           <Combobox

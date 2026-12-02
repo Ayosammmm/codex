@@ -43,6 +43,7 @@ import RpScenesPage from '@/pages/roleplay/RpScenesPage';
 import RpSceneEditPage from '@/pages/roleplay/RpSceneEditPage';
 import SoundsPage from '@/pages/sound/SoundsPage';
 import DiscordImportPage from '@/pages/import/DiscordImportPage';
+import DevtoolsPage from '@/pages/devtools/DevtoolsPage';
 import { AdminOnly, RequireAuth, SuperAdminOnly } from '@/auth/RequireAuth';
 import ModsAdminPage from '@/mods/ModsAdminPage';
 import ModsDocsPage from '@/mods/ModsDocsPage';
@@ -59,6 +60,8 @@ export const router = createBrowserRouter([{ element: <AppRoot />, children: [
   { path: '/nouvel-univers', element: <AdminOnly><CreateUniversePage /></AdminOnly> },
   { path: '/mods', element: <SuperAdminOnly><ModsAdminPage /></SuperAdminOnly> },
   { path: '/mods/documentation', element: <SuperAdminOnly><ModsDocsPage /></SuperAdminOnly> },
+  // Outils de test : page cachée (liée nulle part), super admins seulement
+  { path: '/devtools', element: <SuperAdminOnly><DevtoolsPage /></SuperAdminOnly> },
   {
     // :universeRef = « 12-nom-de-l-univers » (l'id fait foi)
     path: '/univers/:universeRef',
@@ -113,8 +116,8 @@ export const router = createBrowserRouter([{ element: <AppRoot />, children: [
       { path: 'roleplay/scenes/:sceneId/modifier', element: <ModuleGate module="roleplay"><RpSceneEditPage /></ModuleGate> },
       { path: 'roleplay/scenes/:sceneId', element: <ModuleGate module="roleplay"><RpScenePage /></ModuleGate> },
       { path: 'sons', element: <ModuleGate module="sound"><SoundsPage /></ModuleGate> },
-      // Import de messages Discord (bot discord-bot/) : vers un fil de lieu ou un épisode
-      { path: 'import-discord', element: <DiscordImportPage /> },
+      // Import de messages Discord (bot discord-bot/) : vers un fil de lieu ou un épisode, ouvert depuis /devtools
+      { path: 'import-discord', element: <SuperAdminOnly><DiscordImportPage /></SuperAdminOnly> },
       // Mods : types d'entités et pages de code (voir src/mods)
       { path: 'mods/:modId/:modPath', element: <ModSectionPage /> },
       { path: 'mods/:modId/:modPath/nouveau', element: <CustomEntityEditPage /> },

@@ -18,6 +18,7 @@ const { hasRole, isAdmin, canEditEntity, userFromToken, ENTITY_TYPES } = require
  *   services/messages.js) ;
  * - épisodes : selon les droits sur leur histoire ; photos, collections et métadonnées de mods d'une entité :
  *   selon les droits sur l'entité ;
+ * - outils de test (/devtools) : super admins ;
  * - mods : installation / désinstallation par les super admins ; données des pages de mods : éditeurs
  *   (auteur ou admin vérifiés par le contrôleur).
  * Les routes /auth, /users et /editors font leurs propres vérifications.
@@ -79,6 +80,8 @@ async function authorize(req, res, next) {
 
     if (resource === "auth" && req.path === "/auth/login") return next();
     if (!req.user) return res.status(401).json({ error: "Connexion requise." });
+    // Outils de test (page /devtools) : super admins seulement, lecture comprise
+    if (resource === "devtools") return req.user.role === "superadmin" ? next() : res.status(403).json({ error: "Réservé aux super admins." });
     if (!write || SELF_CHECKED.has(resource)) return next();
 
     const deny = () => res.status(403).json({ error: "Vous n’avez pas les droits pour cette action." });
