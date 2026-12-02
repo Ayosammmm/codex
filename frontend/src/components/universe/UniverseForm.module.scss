@@ -91,9 +91,13 @@
   }
 }
 
-// Volet fermé : plus de filet sous l'en-tête
+// Volet fermé : plus de filet sous l'en-tête, contenu masqué (`hidden` seul ne suffit pas : `display: flex` l'emporte)
 .sectionClosed .sectionHeader {
   border-bottom: none;
+}
+
+.sectionBody[hidden] {
+  display: none;
 }
 
 .sectionDescription {
