@@ -230,7 +230,7 @@ function ImportForm({ universe, data, kinds, characters }) {
         {kinds.length > 1 && <Segmented label="Importer dans" options={kinds} value={kind} onChange={setKind} />}
         {kind === 'roleplay' ? (
           <div className={styles.fields}>
-            <Field label="Fil du lieu" required hint="Les messages s’ajoutent à la fin du fil, avec leur date Discord.">
+            <Field label="Fil du lieu" required hint="Les messages prennent leur place dans le fil selon leur date Discord.">
               {(props) => <Combobox {...props} options={placeOptions} value={placeId} onChange={setPlaceId} placeholder="Choisir un lieu…" emptyText="Aucun lieu" {...createPlace} />}
             </Field>
             <Field label="Scène" hint="Facultatif : regroupe les messages importés dans une nouvelle scène.">

@@ -7,6 +7,7 @@ const Episode = require('../models/Episode');
 const Story = require('../models/Story');
 const EpisodeCharacter = require('../models/EpisodeCharacter');
 const { RpScene } = require('../models/Roleplay');
+const { literal } = require('sequelize');
 const { Message, MessageCharacter, isHrpContent } = require('../models/Message');
 const { isAdmin, canEditEntity } = require('../services/auth');
 const { broadcast } = require('../services/realtime');
@@ -24,7 +25,7 @@ const { MAX_IMAGE_SIZE } = require('../middlewares/upload');
  *         | { type: 'episode', storyId, episodeTitle },   → nouvel épisode, à la fin de l'histoire
  *   messages: [{ content, characterIds: [id] (id négatif : inconnu « ??? »), createdAt, attachments?: [{ url, name, contentType, size }] }]
  * }
- * Les messages gardent leur date Discord. Pièces jointes : téléchargées depuis le CDN de Discord (liens valables
+ * Les messages gardent leur date Discord ; dans un fil, ils prennent leur place selon cette date parmi les messages déjà là. Pièces jointes : téléchargées depuis le CDN de Discord (liens valables
  * environ 24 h après l'export) ; une image et un son par message Codex, les suivantes forment des messages à part.
  * Droits : éditeurs (middlewares/authorize.js) ; fil d'un lieu : personnages liés au compte (comme le roleplay),
  * épisode : droits sur l'histoire.
@@ -34,6 +35,7 @@ const MAX_MESSAGES = 5000;
 const MAX_CONTENT = 20000;
 const UNKNOWN_COUNT = 5;
 const MAX_AUDIO_SIZE = 20 * 1024 * 1024;
+const READING_KEY = literal('COALESCE(`RpMessage`.`sortKey`, `RpMessage`.`id`)');
 const DISCORD_HOSTS = new Set(['cdn.discordapp.com', 'media.discordapp.net']);
 const UPLOADS_ROOT = path.join(__dirname, '..', 'uploads');
 
@@ -104,7 +106,43 @@ async function prepareRows(list, folder) {
   return { rows, skipped };
 }
 
-/** Destination : vérifie les droits, renvoie { values, folder, after(transaction, ids), result }. */
+/**
+ * Clés d'ordre de lecture (`sortKey`, voir services/messages.js) des lignes importées dans le fil d'un lieu, pour qu'elles
+ * prennent leur place selon leur date parmi les messages déjà là : chaque ligne va juste avant le premier message du fil
+ * plus récent qu'elle ; les lignes d'un même intervalle s'y répartissent dans l'ordre. Plus récentes que tout le fil :
+ * pas de clé (à la fin, dans l'ordre d'écriture). `rows` : triées par date.
+ */
+async function threadKeys(placeId, rows, transaction) {
+  const thread = await Message.findAll({
+    where: { placeId, offThread: false },
+    attributes: ['id', 'sortKey', 'createdAt'],
+    order: [[READING_KEY, 'ASC'], ['id', 'ASC']],
+    raw: true,
+    transaction,
+  });
+  const keyOf = (m) => m.sortKey ?? m.id;
+  // Intervalle de chaque ligne : index du premier message du fil plus récent qu'elle (thread.length : à la fin)
+  let gap = 0;
+  const gaps = rows.map((r) => {
+    while (gap < thread.length && new Date(thread[gap].createdAt) <= r.createdAt) gap += 1;
+    return gap;
+  });
+  const keys = new Array(rows.length).fill(null);
+  for (let i = 0; i < rows.length;) {
+    let j = i;
+    while (j < rows.length && gaps[j] === gaps[i]) j += 1;
+    const g = gaps[i];
+    if (g < thread.length) {
+      const hi = keyOf(thread[g]);
+      const lo = g > 0 ? keyOf(thread[g - 1]) : hi - 1;
+      for (let k = i; k < j; k += 1) keys[k] = lo + ((hi - lo) * (k - i + 1)) / (j - i + 1);
+    }
+    i = j;
+  }
+  return keys;
+}
+
+/** Destination : vérifie les droits, renvoie { folder, create(transaction, rows) → { values, sortKeys?, result }, done }. */
 async function resolveTarget(user, universeId, target, characterIds) {
   if (target?.type === 'place') {
     const place = await Place.findByPk(toId(target.placeId), { attributes: ['id', 'universe_id'] });
@@ -119,11 +157,16 @@ async function resolveTarget(user, universeId, target, characterIds) {
     const sceneTitle = cleanTitle(target.sceneTitle);
     return {
       folder: 'roleplay',
-      async create(transaction) {
+      async create(transaction, rows) {
         const scene = sceneTitle
           ? await RpScene.create({ placeId: place.id, universe_id: universeId, title: sceneTitle, createdBy: user.id }, { transaction })
           : null;
-        return { values: { placeId: place.id, sceneId: scene?.id ?? null, offThread: false }, result: { placeId: place.id, sceneId: scene?.id ?? null } };
+        return {
+          values: { placeId: place.id, sceneId: scene?.id ?? null, offThread: false },
+          // Messages plus anciens que la fin du fil : à leur place, selon leur date
+          sortKeys: await threadKeys(place.id, rows, transaction),
+          result: { placeId: place.id, sceneId: scene?.id ?? null },
+        };
       },
       done: () => broadcast(place.id, { type: 'scenes:changed' }),
     };
@@ -170,10 +213,11 @@ exports.discord = handle('import Discord', async (req, res) => {
   if (!rows.length) throw httpError(400, 'Aucun message à importer (messages vides).');
 
   const result = await sequelize.transaction(async (transaction) => {
-    const { values, result: out } = await target.create(transaction);
+    const { values, sortKeys, result: out } = await target.create(transaction, rows);
     const created = await Message.bulkCreate(
-      rows.map((r) => ({
+      rows.map((r, i) => ({
         ...values,
+        sortKey: sortKeys?.[i] ?? null,
         content: r.content,
         imagePath: r.imagePath,
         soundPath: r.soundPath,
