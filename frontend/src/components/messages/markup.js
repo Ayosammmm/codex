@@ -4,11 +4,11 @@
  *   {texte}     onomatopée
  *   *texte*     action
  *   « texte »   citation (aussi "texte" et “texte”) : reste dans le passage qui l'entoure, guillemets compris
- *   (texte)     pensée
+ *   [texte]     pensée
  *   ~texte~     chuchotement
  *   **texte**   gras, à l'intérieur de n'importe quel passage (ex. ***action en gras*** ou ***action** en partie*)
  *   # texte     titre, en début de ligne (# à ###, du plus grand au plus petit) : le passage de cette ligne
- *               s'affiche en grand (`heading` : 1, 2 ou 3), quel que soit son type (# *action*, ## (pensée)…)
+ *               s'affiche en grand (`heading` : 1, 2 ou 3), quel que soit son type (# *action*, ## [pensée]…)
  * Le reste (texte sans balise) est du dialogue dans un message de personnage, de la narration sinon
  * (voir `plain` de parseRp). Dans un dialogue, une pensée ou un chuchotement, les « ! » hérissent la bulle
  * de piques (3 niveaux : voir shoutLevel).
@@ -17,13 +17,14 @@
  * Les guillemets sont toujours affichés tels quels.
  * Narration (message sans personnage) : ni dialogue, ni onomatopée, ni exclamation : « … », "…" et {…} y restent
  * du texte de narration, et aucune bulle ne se hérisse. Les balises ne s'imbriquent pas ; à position égale, la première
- * de la liste l'emporte (((…)) avant (…)).
+ * de la liste l'emporte.
+ * Les parenthèses simples (…) sont du texte ordinaire : seules les doubles ((…)) ont un sens (HRP).
  */
 export const RP_MARKUP = [
   { type: 'narration', label: 'Narration', example: 'La pluie tombe sur le port.', hint: 'message sans personnage' },
   { type: 'dialogue', label: 'Dialogue', example: 'On lève l’ancre ce soir, comme dit le « vieux loup ».', hint: 'texte sans balise ; « … » et "…" citent sans couper la bulle' },
   { type: 'action', label: 'Action', example: '*Il pose sa chope.*', hint: '* … *' },
-  { type: 'thought', label: 'Pensée', example: '(Pourvu qu’ils suivent…)', hint: '( … )' },
+  { type: 'thought', label: 'Pensée', example: '[Pourvu qu’ils suivent…]', hint: '[ … ]' },
   { type: 'whisper', label: 'Chuchotement', example: '~Ils nous écoutent…~', hint: '~ … ~' },
   { type: 'shout', label: 'Exclamation', example: '« Non ! » « Non !! » « NON !!! »', hint: '! · !! · !!!' },
   { type: 'sound', label: 'Onomatopée', example: '{BAM}', hint: '{ … }' },
@@ -60,7 +61,7 @@ const NBSP_BEFORE_MARK = new RegExp(`([\\p{L}\\p{N}][${BOLD_OPEN}${BOLD_CLOSE}]*
 export const frenchSpacing = (text) => text.replace(NBSP_BEFORE_MARK, '$1\u00A0$2');
 
 
-const PATTERN = /\(\(([\s\S]+?)\)\)|\{([^{}\n]+?)\}|\*([^*\n]+?)\*|«\s*([\s\S]+?)\s*»|“([\s\S]+?)”|"([^"]+?)"|\(([^()]+?)\)|~([^~\n]+?)~/g;
+const PATTERN = /\(\(([\s\S]+?)\)\)|\{([^{}\n]+?)\}|\*([^*\n]+?)\*|«\s*([\s\S]+?)\s*»|“([\s\S]+?)”|"([^"]+?)"|\[([^[\]]+?)\]|~([^~\n]+?)~/g;
 const GROUP_TYPES = [null, 'hrp', 'sound', 'action', 'dialogue', 'dialogue', 'dialogue', 'thought', 'whisper'];
 
 // Bulles qui peuvent se hérisser de piques
@@ -141,8 +142,8 @@ export function parseRp(content = '', { plain = 'narration' } = {}) {
  * (la plus proche de la taille visée). Sans fin de phrase, le passage reste entier.
  */
 export const LONG_TEXT = 500;
-// Fin de phrase : . ! ? … (répétés), suivis éventuellement de guillemets, parenthèse, étoile ou fin de gras, puis d'un blanc
-const SENTENCE_END = new RegExp(`[.!?…]+[»"”)*${BOLD_CLOSE}]*(?=\\s)`, 'g');
+// Fin de phrase : . ! ? … (répétés), suivis éventuellement de guillemets, parenthèse, crochet, étoile ou fin de gras, puis d'un blanc
+const SENTENCE_END = new RegExp(`[.!?…]+[»"”)\\]*${BOLD_CLOSE}]*(?=\\s)`, 'g');
 
 export function splitLongText(text, limit = LONG_TEXT) {
   if (text.length <= limit) return [text];

@@ -11,7 +11,7 @@ const User = require('./User');
  * - le roleplay (module « Roleplay ») : fil d'un lieu (`placeId`), scènes (`sceneId`, voir models/Roleplay.js) ;
  * - le récit d'un épisode (`episodeId`), quel que soit le module Roleplay.
  * Un message est écrit par un compte, au nom de zéro, un ou plusieurs personnages (rp_message_characters).
- * Le texte utilise des balises (*action*, « dialogue », (pensée), ~chuchotement~, ((HRP)), {onomatopée})
+ * Le texte utilise des balises (*action*, « dialogue », [pensée], ~chuchotement~, ((HRP)), {onomatopée})
  * découpées à l'affichage ; commandes de hasard / de mise en scène : services/rpCommands.js.
  * `offThread` : message absent des fils des lieux (scène hors roleplay, récit d'épisode) ; il ne compte pas
  * dans les déplacements des personnages.

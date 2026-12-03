@@ -1,6 +1,7 @@
 @use '@/styles/mixins' as *;
 
 .root {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: space(3);
@@ -20,11 +21,22 @@
   overflow: hidden;
 }
 
+// Étroit (mobile) : avatar, nom et suppression sur une ligne, rôle et « ancien membre » dessous.
+// Large : tout sur une ligne.
 .row {
-  display: flex;
+  display: grid;
+  grid-template-areas:
+    'avatar text text remove'
+    'role role former former';
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: space(3);
+  gap: space(2) space(3);
   padding: space(2) space(3);
+
+  @container (min-width: 34rem) {
+    grid-template-areas: 'avatar text role former remove';
+    grid-template-columns: 2.25rem minmax(0, 1fr) 9rem auto auto;
+  }
 
   & + & {
     border-top: var(--border-w, 1px) solid var(--border);
@@ -32,14 +44,15 @@
 }
 
 .avatar {
+  grid-area: avatar;
   width: 2.25rem;
   height: 2.25rem;
   font-size: 0.75rem;
 }
 
 .text {
+  grid-area: text;
   display: flex;
-  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
@@ -61,14 +74,19 @@
 }
 
 .role {
-  width: 9rem;
-  flex-shrink: 0;
+  grid-area: role;
+  min-width: 0;
+}
+
+.remove {
+  grid-area: remove;
 }
 
 // Ancien membre : case à cocher, et ligne estompée (nom barré)
 .formerToggle {
+  grid-area: former;
+  justify-self: end;
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
   gap: space(1.5);
   font-size: 0.8125rem;

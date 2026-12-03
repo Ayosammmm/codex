@@ -76,7 +76,7 @@ export function GroupMembershipsField({ universe, value, onChange, options = [],
                   <input type="checkbox" checked={Boolean(m.former)} onChange={(e) => setFormer(m.groupId, e.target.checked)} aria-label={`Ancien membre de ${name}`} />
                   Ancien membre
                 </label>
-                <Button variant="danger-ghost" size="sm" iconOnly icon={Trash2} aria-label={`Retirer de ${name}`} onClick={() => remove(m.groupId)} />
+                <Button variant="danger-ghost" size="sm" iconOnly icon={Trash2} className={styles.remove} aria-label={`Retirer de ${name}`} onClick={() => remove(m.groupId)} />
               </li>
             );
           })}

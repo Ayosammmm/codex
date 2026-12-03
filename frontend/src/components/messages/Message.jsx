@@ -11,6 +11,8 @@ import { BOLD_CLOSE, BOLD_OPEN, formatRpDate, frenchSpacing, parseRp, shoutLevel
 import { useAutoGrow } from './autoGrow';
 import { messageSpeakers } from './unknownSpeakers';
 import { MessageImage } from './MessageImage';
+import { extractGifs } from './gifs';
+import { MessageGif } from './MessageGif';
 import { uploadUrl } from '@/api/client';
 import { SoundPlayer } from '@/components/sound/SoundPlayer';
 import { MAX_SOUND_SIZE, SOUND_ACCEPT, isSoundFile, soundName } from '@/components/sound/soundFiles';
@@ -41,9 +43,12 @@ export function MessageText({ text: raw }) {
  * chuchotement, onomatopée, HRP) est sur sa propre ligne. `hideHrp` retire les passages HRP.
  * `plain` : type du texte sans balise ('dialogue' pour un personnage, 'narration' par défaut).
  * Une bulle avec des « ! » est hérissée de piques, plus ou moins selon leur nombre.
+ * Les liens de GIF Tenor / Klipy sont affichés comme GIF sous le texte (voir gifs.js).
  */
 export function MessageContent({ content, hideHrp = false, plain = 'narration' }) {
-  const segments = parseRp(content, { plain }).filter((s) => !(hideHrp && s.type === 'hrp'));
+  // GIF Tenor / Klipy : liens retirés du texte, affichés à la fin
+  const { text, gifs } = extractGifs(content);
+  const segments = parseRp(text, { plain }).filter((s) => !(hideHrp && s.type === 'hrp'));
   return (
     <div className={styles.content}>
       {segments.map((s, i) => {
@@ -64,6 +69,9 @@ export function MessageContent({ content, hideHrp = false, plain = 'narration' }
           </p>
         );
       })}
+      {gifs.map((gif, i) => (
+        <MessageGif key={`gif${i}`} gif={gif} />
+      ))}
     </div>
   );
 }

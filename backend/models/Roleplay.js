@@ -13,7 +13,7 @@ const { Message: RpMessage, MessageCharacter: RpMessageCharacter, isHrpContent }
  * - des messages d'un même lieu peuvent être regroupés en scènes (rp_scenes), rattachables à des épisodes ;
  * - une scène « hors roleplay » (`standalone` : remake, scène d'avant le RP…) est écrite directement dans la scène :
  *   ses messages (`offThread`) n'apparaissent pas dans le fil du lieu et ne comptent pas dans les déplacements.
- * Le texte utilise des balises (*action*, « dialogue », (pensée), ~chuchotement~, ((HRP)), {onomatopée})
+ * Le texte utilise des balises (*action*, « dialogue », [pensée], ~chuchotement~, ((HRP)), {onomatopée})
  * découpées à l'affichage.
  * `universe_id` est redondant avec le lieu : il sert à l'export / la duplication / la suppression d'univers.
  */

@@ -9,6 +9,7 @@ import { soundName } from '@/components/sound/soundFiles';
 import { isHexColor, readableTextOn } from '@/theme/color';
 import { cx } from '@/components/ui/cx';
 import { parseRp, shoutLevel, splitLongText } from './markup';
+import { extractGifs } from './gifs';
 import { MessageText } from './Message';
 import { messageSpeakers } from './unknownSpeakers';
 import { MessageRoll } from './MessageRoll';
@@ -64,7 +65,8 @@ const readableMessages = (messages) => messages.filter((m) => !m.isHrp && !(m.ef
  */
 function readingSteps(messages) {
   return readableMessages(messages).flatMap((message, number) => {
-    const segments = parseRp(message.content, { plain: message.characterIds.length ? 'dialogue' : 'narration' })
+    // Liens de GIF retirés : la boîte de dialogue n'affiche que le texte
+    const segments = parseRp(extractGifs(message.content).text, { plain: message.characterIds.length ? 'dialogue' : 'narration' })
       .filter((s) => s.type !== 'hrp')
       // Passage trop long pour la boîte : lu en plusieurs fois, coupé en fin de phrase
       .flatMap((s) => splitLongText(s.text).map((text) => ({ ...s, text })));
