@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useOutletContext, useSearchParams } from 'react-router';
-import { Clapperboard, Plus, Search } from '@/components/ui/icons';
+import { ArrowDownAZ, ArrowUpZA, Clapperboard, Plus, Rows3, Search, Table2 } from '@/components/ui/icons';
 import { useEntityList } from '@/api/queries';
 import { useRoleplayOverview, useSceneMutations } from '@/api/roleplay';
 import { usePermissions } from '@/auth/auth';
@@ -11,16 +11,54 @@ import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState, Spinner } from '@/components/ui/Feedback';
 import { Field, Input } from '@/components/ui/Field';
 import { Segmented } from '@/components/ui/Segmented';
+import { Select } from '@/components/ui/Select';
 import { useToast } from '@/components/ui/Toast';
 import { normalizeText } from '@/components/entity/useListState';
+import { EntityTable } from '@/components/entity/EntityTable';
 import { SceneCard } from '@/components/roleplay/SceneCard';
+import { sceneColumns } from '@/components/roleplay/sceneColumns';
 import styles from '@/components/messages/Messages.module.scss';
 import { plural, universePath } from '@/utils/universe';
 import page from '../Page.module.scss';
 import { useQuickCreateProps } from '@/components/entity/useQuickCreate';
 
+const SORTS = [
+  { value: 'creation', label: 'Tri : date de création' },
+  { value: 'messages', label: 'Tri : ancienneté des messages' },
+];
+// Ordre par défaut : dernières scènes créées en premier ; messages les plus anciens en premier (ordre de lecture)
+const DEFAULT_DIR = { creation: 'desc', messages: 'asc' };
+const VIEWS = [
+  { value: 'cards', label: 'Cartes', icon: Rows3 },
+  { value: 'table', label: 'Tableau', icon: Table2 },
+];
+const VIEW_STORAGE_KEY = 'codex:rp-scenes-view';
+
+const timeOf = (value) => {
+  const t = value ? Date.parse(value) : NaN;
+  return Number.isNaN(t) ? null : t;
+};
+/** Valeur de tri d'une scène : sa création, ou son premier message (null : scène sans message). */
+const SORT_VALUE = {
+  creation: (s) => timeOf(s.createdAt) ?? s.id,
+  messages: (s) => timeOf(s.firstAt),
+};
+
+/** Scènes triées ; celles sans valeur (scène sans message) restent à la fin, dans les deux ordres. */
+function sortScenes(scenes, sort, dir) {
+  const value = SORT_VALUE[sort];
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...scenes].sort((a, b) => {
+    const va = value(a);
+    const vb = value(b);
+    if (va == null || vb == null) return (va == null) - (vb == null) || b.id - a.id;
+    return sign * (va - vb) || sign * (a.id - b.id);
+  });
+}
+
 /**
- * Toutes les scènes de roleplay de l'univers (/roleplay/scenes), cherchables, filtrables par lieu.
+ * Toutes les scènes de roleplay de l'univers (/roleplay/scenes), cherchables, filtrables par lieu,
+ * triables (date de création ou ancienneté des messages), en cartes ou en tableau.
  * Création d'une scène, de deux sortes :
  * - du roleplay : vide au départ, on y ajoute ensuite des messages depuis le fil du lieu (bouton « Éditeur de scènes ») ;
  * - hors roleplay (remake d'une scène iconique, scène d'avant le RP…) : elle s'écrit directement dans sa page.
@@ -52,14 +90,37 @@ export default function RpScenesPage() {
   const placesById = new Map(places.map((p) => [p.id, p]));
   const charactersById = new Map(characters.map((c) => [c.id, c]));
   const placeOptions = [...places].sort((a, b) => a.name.localeCompare(b.name, 'fr')).map((p) => ({ value: p.id, label: p.name, description: placesById.get(p.parentId)?.name }));
-  const episodeOptions = episodes.map((e) => ({ value: e.id, label: [e.stories?.[0]?.name, e.title].filter(Boolean).join(' — ') }));
+  // Épisodes racontés par un récit écrit : pas de scène
+  const episodeOptions = episodes.filter((e) => e.contentMode !== 'narrative').map((e) => ({ value: e.id, label: [e.stories?.[0]?.name, e.title].filter(Boolean).join(' — ') }));
+
+  // Tri (création de la scène / ancienneté de ses messages), ordre et vue : dans l'URL, la vue est aussi retenue
+  const sort = SORTS.some((s) => s.value === params.get('tri')) ? params.get('tri') : 'creation';
+  const dir = params.get('ordre') === 'asc' || params.get('ordre') === 'desc' ? params.get('ordre') : DEFAULT_DIR[sort];
+  const view = [params.get('vue'), localStorage.getItem(VIEW_STORAGE_KEY)].find((v) => VIEWS.some((o) => o.value === v)) || 'cards';
+  const setSort = (key) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('tri', key);
+      next.delete('ordre');
+      return next;
+    }, { replace: true });
+  const sortBy = (key) => (key === sort ? setParam('ordre', dir === 'asc' ? 'desc' : 'asc') : setSort(key));
+  const setView = (v) => {
+    localStorage.setItem(VIEW_STORAGE_KEY, v);
+    setParam('vue', v);
+  };
 
   const scenes = overview?.scenes || [];
   const q = normalizeText(query.trim());
-  const shown = scenes.filter((s) => {
-    if (placeFilter && s.placeId !== placeFilter) return false;
-    return !q || normalizeText(`${s.title} ${s.description || ''} ${placesById.get(s.placeId)?.name || ''}`).includes(q);
-  });
+  const shown = sortScenes(
+    scenes.filter((s) => {
+      if (placeFilter && s.placeId !== placeFilter) return false;
+      return !q || normalizeText(`${s.title} ${s.description || ''} ${placesById.get(s.placeId)?.name || ''}`).includes(q);
+    }),
+    sort,
+    dir,
+  );
+  const DirIcon = dir === 'asc' ? ArrowDownAZ : ArrowUpZA;
 
   const createScene = (data) =>
     create
@@ -115,10 +176,29 @@ export default function RpScenesPage() {
                 aria-label="Filtrer par lieu"
               />
             </div>
+            <div className={styles.sceneSort}>
+              <Select aria-label="Trier par" options={SORTS} value={sort} onChange={setSort} />
+              <Button
+                iconOnly
+                icon={DirIcon}
+                aria-label={dir === 'asc' ? 'Ordre croissant (inverser)' : 'Ordre décroissant (inverser)'}
+                title={dir === 'asc' ? 'Plus anciennes d’abord' : 'Plus récentes d’abord'}
+                onClick={() => setParam('ordre', dir === 'asc' ? 'desc' : 'asc')}
+              />
+            </div>
+            <Segmented label="Affichage" iconOnly options={VIEWS} value={view} onChange={setView} />
           </div>
           <p className={styles.meta}>{plural(shown.length, 'scène')}</p>
           {shown.length === 0 ? (
             <p className={styles.meta}>Aucune scène ne correspond.</p>
+          ) : view === 'table' ? (
+            <EntityTable
+              items={shown}
+              columns={sceneColumns({ universe, placesById, charactersById, showEpisodes: storiesOn })}
+              linkTo={(s) => universePath(universe, `roleplay/scenes/${s.id}`)}
+              sort={{ key: sort, dir }}
+              onSort={sortBy}
+            />
           ) : (
             <div className={styles.sceneList}>
               {shown.map((s) => (

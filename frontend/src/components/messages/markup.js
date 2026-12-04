@@ -9,6 +9,8 @@
  *   **texte**   gras, à l'intérieur de n'importe quel passage (ex. ***action en gras*** ou ***action** en partie*)
  *   # texte     titre, en début de ligne (# à ###, du plus grand au plus petit) : le passage de cette ligne
  *               s'affiche en grand (`heading` : 1, 2 ou 3), quel que soit son type (# *action*, ## [pensée]…)
+ *   ```texte``` code, tel quel (aucune balise n'y est lue), sur une ou plusieurs lignes ; un mot seul sur la
+ *               première ligne (```js) est le langage, non affiché
  * Le reste (texte sans balise) est du dialogue dans un message de personnage, de la narration sinon
  * (voir `plain` de parseRp). Dans un dialogue, une pensée ou un chuchotement, les « ! » hérissent la bulle
  * de piques (3 niveaux : voir shoutLevel).
@@ -31,7 +33,48 @@ export const RP_MARKUP = [
   { type: 'hrp', label: 'Hors roleplay', example: '((je reviens dans 5 min))', hint: '(( … ))' },
   { type: 'bold', label: 'Gras', example: '*Il frappe **fort** à la porte.*', hint: '** … **' },
   { type: 'heading', label: 'Titre', example: '# CHAPITRE I', hint: '# · ## · ### en début de ligne' },
+  { type: 'code', label: 'Code', example: 'Il tape ```ouvrir --porte *nord*``` sur le terminal.', hint: '``` … ```' },
 ];
+
+/*
+ * Code : chaque ```…``` est mis de côté avant le découpage (ses balises ne sont pas lues), remplacé par un repère
+ * (CODE_OPEN, un caractère pour son numéro, CODE_CLOSE) qui traverse les autres balises sans couper la ligne ;
+ * le passage qui le contient reçoit ensuite son texte entre CODE_OPEN et CODE_CLOSE, que MessageText affiche en code.
+ */
+export const CODE_OPEN = '';
+export const CODE_CLOSE = '';
+const CODE = /```(?:([A-Za-z0-9_+-]+)[ \t]*\n)?([\s\S]+?)```/g;
+const CODE_REF = new RegExp(`${CODE_OPEN}([\\s\\S])${CODE_CLOSE}`, 'g');
+const CODE_INDEX_BASE = 0xf000; // numéro du bloc : caractère de la zone privée d'Unicode
+
+/** Texte → { text (blocs de code remplacés par leur repère), restore(texte) (repères → code marqué) }. */
+function setCodeAside(content) {
+  const blocks = [];
+  const text = content.replace(CODE, (whole, _lang, code) => {
+    // Sans contenu (```` ``` ```` vide…) : laissé tel quel
+    const clean = code.replace(/^\n+|\s+$/g, '');
+    if (!clean) return whole;
+    blocks.push(clean);
+    return `${CODE_OPEN}${String.fromCharCode(CODE_INDEX_BASE + blocks.length - 1)}${CODE_CLOSE}`;
+  });
+  return {
+    text,
+    restore: (s) => (blocks.length ? s.replace(CODE_REF, (_, i) => `${CODE_OPEN}${blocks[i.charCodeAt(0) - CODE_INDEX_BASE]}${CODE_CLOSE}`) : s),
+  };
+}
+
+/**
+ * Morceau de passage → même morceau avec son code refermé à la fin et rouvert au début s'il coupe un bloc de code
+ * (passage long lu en plusieurs fois, lettres en train d'apparaître). `open` : le morceau commence dans un bloc.
+ */
+export function balanceCode(text, open = false) {
+  let inside = open;
+  for (const ch of text) {
+    if (ch === CODE_OPEN) inside = true;
+    else if (ch === CODE_CLOSE) inside = false;
+  }
+  return { text: `${open ? CODE_OPEN : ''}${text}${inside ? CODE_CLOSE : ''}`, open: inside };
+}
 
 /*
  * Gras : les **…** sont remplacés, avant le découpage, par deux caractères réservés (zone privée d'Unicode) qui
@@ -78,7 +121,9 @@ const NOT_IN_NARRATION = new Set(['dialogue', 'sound']);
  * ('dialogue' pour un message de personnage, 'narration' sinon). Les passages vides sont omis.
  */
 export function parseRp(content = '', { plain = 'narration' } = {}) {
-  content = content.replace(BOLD, `${BOLD_OPEN}$1${BOLD_CLOSE}`).replace(HEADING, (_, h) => HEADING_MARKS[h.length - 1]);
+  // Code mis de côté d'abord : ni gras, ni titre, ni balise à l'intérieur
+  const code = setCodeAside(content);
+  content = code.text.replace(BOLD, `${BOLD_OPEN}$1${BOLD_CLOSE}`).replace(HEADING, (_, h) => HEADING_MARKS[h.length - 1]);
   const narration = plain === 'narration';
   const segments = [];
   // Titre posé seul devant un passage balisé de la même ligne (# *action*) : appliqué à ce passage
@@ -92,7 +137,8 @@ export function parseRp(content = '', { plain = 'narration' } = {}) {
       return;
     }
     pendingHeading = 0;
-    segments.push(heading ? { ...segment, text, heading } : { ...segment, text });
+    const restored = code.restore(text);
+    segments.push(heading ? { ...segment, text: restored, heading } : { ...segment, text: restored });
   };
   let buffer = ''; // texte sans balise en attente (en narration, « … » et {…} s'y ajoutent)
   const flush = () => {
@@ -158,7 +204,17 @@ export function splitLongText(text, limit = LONG_TEXT) {
     cuts.push(best);
   }
   const bounds = [0, ...cuts, text.length];
-  return bounds.slice(1).map((end, i) => text.slice(bounds[i], end).trim()).filter(Boolean);
+  // Coupure au milieu d'un bloc de code : chaque morceau garde son code marqué
+  let open = false;
+  return bounds
+    .slice(1)
+    .map((end, i) => text.slice(bounds[i], end).trim())
+    .filter(Boolean)
+    .map((part) => {
+      const balanced = balanceCode(part, open);
+      open = balanced.open;
+      return balanced.text;
+    });
 }
 
 const timeFormat = new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });

@@ -8,7 +8,7 @@ import { AmbientSound } from '@/components/sound/AmbientSound';
 import { soundName } from '@/components/sound/soundFiles';
 import { isHexColor, readableTextOn } from '@/theme/color';
 import { cx } from '@/components/ui/cx';
-import { parseRp, shoutLevel, splitLongText } from './markup';
+import { balanceCode, parseRp, shoutLevel, splitLongText } from './markup';
 import { extractGifs } from './gifs';
 import { MessageText } from './Message';
 import { messageSpeakers } from './unknownSpeakers';
@@ -44,9 +44,11 @@ function useTypewriter(text, index) {
     return () => cancelAnimationFrame(frame);
   }, [chars, index, instant]);
   const shownCount = instant ? chars.length : count;
+  // Lettres coupées au milieu d'un bloc de code : chaque moitié garde son code marqué
+  const shown = balanceCode(chars.slice(0, shownCount).join(''));
   return {
-    shown: chars.slice(0, shownCount).join(''),
-    rest: chars.slice(shownCount).join(''),
+    shown: shown.text,
+    rest: balanceCode(chars.slice(shownCount).join(''), shown.open).text,
     typing: shownCount < chars.length,
     finish: () => setTyped({ index, count: Infinity }),
   };
@@ -55,8 +57,14 @@ function useTypewriter(text, index) {
 // Volume des sons des messages, joués par-dessus l'ambiance
 const MESSAGE_SOUND_VOLUME = 0.8;
 
-/** Messages lus : sans le HRP, ni les commandes /fond… sans texte (elles s'appliquent en passant). */
-const readableMessages = (messages) => messages.filter((m) => !m.isHrp && !(m.effect && !m.content.trim() && !m.roll));
+/** Message qui n'a qu'un son (ni texte, ni image, ni jet) : son lancé en passant, sans étape de lecture. */
+const isSoundOnly = (m) => Boolean(m.soundPath) && !m.effect && !m.content.trim() && !m.imagePath && !m.roll;
+
+/**
+ * Messages lus : sans le HRP, ni les commandes /fond… sans texte (elles s'appliquent en passant),
+ * ni les messages qui n'ont qu'un son (lancé en passant).
+ */
+const readableMessages = (messages) => messages.filter((m) => !m.isHrp && !(m.effect && !m.content.trim() && !m.roll) && !isSoundOnly(m));
 
 /**
  * Étapes de lecture : chaque passage d'un message (dialogue, action, pensée…) est lu à part, et un passage trop long
@@ -139,12 +147,27 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
     else audio.pause();
   };
 
-  // Premier message : son lancé à l'ouverture (l'ouverture vient d'un clic, le navigateur l'autorise)
+  /**
+   * Sons des messages passés d'un coup (`passed`, dans l'ordre : messages sans étape — son seul, /fin-son —, puis le
+   * message qui arrive) : seul le dernier compte, un son (lancé) ou un /fin-son (son arrêté).
+   */
+  const applySounds = (passed) => {
+    let last = null;
+    for (const m of passed) {
+      if (m.effect === 'sound:stop') last = 'stop';
+      else if (m.soundPath && !m.effect) last = m;
+    }
+    if (last === 'stop') stopSfx();
+    else if (last) playFor(last);
+  };
+
+  // Ouverture : sons jusqu'au premier message lu (l'ouverture vient d'un clic, le navigateur l'autorise)
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    playFor(steps[0]?.message);
+    const first = steps[0]?.message;
+    applySounds(first ? messages.slice(0, messages.indexOf(first) + 1) : messages);
   });
 
   const go = (next) => {
@@ -154,11 +177,9 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
     // Premier passage d'un message, en avançant (ou en recommençant depuis la fin) : revenir en arrière ne relance pas les sons
     const upcoming = steps[target];
     if (upcoming?.first && (target > index || ended)) {
-      // Commandes /fin-son passées depuis le message lu (les commandes sans texte ne sont pas des étapes), lui compris
+      // Messages passés depuis le message lu (sons seuls, /fin-son : sans étape), jusqu'à celui qui arrive compris
       const from = ended ? 0 : messages.indexOf(current) + 1;
-      const passed = messages.slice(from, messages.indexOf(upcoming.message) + 1);
-      if (passed.some((m) => m.effect === 'sound:stop')) stopSfx();
-      playFor(upcoming.message);
+      applySounds(messages.slice(from, messages.indexOf(upcoming.message) + 1));
     }
   };
 

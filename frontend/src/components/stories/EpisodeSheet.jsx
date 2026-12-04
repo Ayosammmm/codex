@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { ArrowLeft, ArrowRight, MapPin } from '@/components/ui/icons';
 import { characterName } from '@/config/characters';
 import { importanceColor } from '@/config/events';
-import { EPISODE_ROLES, episodeRole } from '@/config/stories';
+import { EPISODE_ROLES, episodeContentMode, episodeRole } from '@/config/stories';
 import { Badge } from '@/components/ui/Badge';
 import { CharacterChip } from '@/components/characters/CharacterChip';
 import { SheetSection } from '@/components/entity/SheetSection';
@@ -23,6 +23,8 @@ export function EpisodeSheet({ universe, story, episode: ep, episodes, modules, 
   const path = (e) => universePath(universe, `histoires/${story.id}/episodes/${e.id}`);
   const characters = [...(ep.characters || [])].sort((a, b) => characterName(a).localeCompare(characterName(b), 'fr'));
   const events = modules.events ? [...(ep.events || [])].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9)) : [];
+  // Contenu : récit écrit ou scènes de roleplay (null : épisode d'avant ce choix, l'un et l'autre)
+  const contentMode = episodeContentMode(ep, { roleplay: modules.roleplay });
 
   return (
     <article className={styles.sheet}>
@@ -37,10 +39,13 @@ export function EpisodeSheet({ universe, story, episode: ep, episodes, modules, 
         {actions && <div className={styles.actions}>{actions}</div>}
       </header>
 
-      {/* Récit en messages (lecture en fil ou en visual novel), quel que soit le module Roleplay */}
-      <EpisodeNarrative universe={universe} story={story} episode={ep} episodes={episodes} soundOn={modules.sound}>
-        <p className={styles.note}>Le récit de cet épisode n’est pas encore écrit.</p>
-      </EpisodeNarrative>
+      {/* Récit en messages (lecture en fil ou en visual novel), sauf si l'épisode est fait de scènes de roleplay */}
+      {contentMode !== 'scenes' && (
+        <EpisodeNarrative universe={universe} story={story} episode={ep} episodes={episodes} soundOn={modules.sound}>
+          <p className={styles.note}>Le récit de cet épisode n’est pas encore écrit.</p>
+        </EpisodeNarrative>
+      )}
+      {contentMode === 'scenes' && <EpisodeScenesSection universe={universe} episode={ep} story={story} empty={<p className={styles.note}>Aucune scène de roleplay n’est encore liée à cet épisode.</p>} />}
 
       {characters.length > 0 && (
         <SheetSection id="personnages" title="Personnages">
@@ -97,7 +102,8 @@ export function EpisodeSheet({ universe, story, episode: ep, episodes, modules, 
         </SheetSection>
       )}
 
-      {modules.roleplay && <EpisodeScenesSection universe={universe} episode={ep} story={story} />}
+      {/* Épisode d'avant le choix du contenu : ses scènes de roleplay, sous le reste */}
+      {contentMode === null && <EpisodeScenesSection universe={universe} episode={ep} story={story} />}
 
       {(prev || next) && (
         <nav aria-label="Épisodes voisins" className={styles.pager}>

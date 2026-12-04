@@ -7,7 +7,7 @@ import { CharacterAvatar } from '@/components/characters/CharacterAvatar';
 import { characterName } from '@/config/characters';
 import { cx } from '@/components/ui/cx';
 import { universePath } from '@/utils/universe';
-import { BOLD_CLOSE, BOLD_OPEN, formatRpDate, frenchSpacing, parseRp, shoutLevel, stripHeadingMarks } from './markup';
+import { BOLD_CLOSE, BOLD_OPEN, CODE_OPEN, CODE_CLOSE, formatRpDate, frenchSpacing, parseRp, shoutLevel, stripHeadingMarks } from './markup';
 import { useAutoGrow } from './autoGrow';
 import { messageSpeakers } from './unknownSpeakers';
 import { MessageImage } from './MessageImage';
@@ -22,20 +22,40 @@ import { MessageEffect } from './MessageEffect';
 import styles from './Messages.module.scss';
 
 const BOLD_SPLIT = new RegExp(`([${BOLD_OPEN}${BOLD_CLOSE}])`);
+const CODE_SPLIT = new RegExp(`${CODE_OPEN}([^${CODE_CLOSE}]*)(?:${CODE_CLOSE}|$)`);
 
-/** Texte d'un passage, avec ses parties en gras (**…**, marquées par parseRp) et l'espace insécable devant ? et ! */
-export function MessageText({ text: raw }) {
-  const text = frenchSpacing(stripHeadingMarks(raw));
-  if (!text.includes(BOLD_OPEN) && !text.includes(BOLD_CLOSE)) return text;
-  let bold = false;
+/**
+ * Texte hors code : parties en gras et espace insécable devant ? et !
+ * `state.bold` : gras en cours, gardé d'un morceau à l'autre (un gras peut entourer du code).
+ */
+function formatText(raw, key, state) {
+  const text = frenchSpacing(stripHeadingMarks(raw)).replaceAll(CODE_CLOSE, '');
+  if (!text.includes(BOLD_OPEN) && !text.includes(BOLD_CLOSE)) return state.bold ? <strong key={key}>{text}</strong> : <Fragment key={key}>{text}</Fragment>;
   return text.split(BOLD_SPLIT).map((part, i) => {
     if (part === BOLD_OPEN || part === BOLD_CLOSE) {
-      bold = part === BOLD_OPEN;
+      state.bold = part === BOLD_OPEN;
       return null;
     }
     if (!part) return null;
-    return bold ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>;
+    return state.bold ? <strong key={`${key}-${i}`}>{part}</strong> : <Fragment key={`${key}-${i}`}>{part}</Fragment>;
   });
+}
+
+/**
+ * Texte d'un passage, avec ses parties en gras (**…**, marquées par parseRp), son code (```…```, tel quel :
+ * en bloc s'il fait plusieurs lignes) et l'espace insécable devant ? et !
+ */
+export function MessageText({ text }) {
+  const state = { bold: false };
+  if (!text.includes(CODE_OPEN)) return formatText(text, 't', state);
+  // split avec un groupe : [texte, code, texte, code, …, texte]
+  return text.split(CODE_SPLIT).map((part, i) =>
+    i % 2 ? (
+      <code key={i} className={cx(styles.code, part.includes('\n') && styles.codeBlock)}>{part}</code>
+    ) : (
+      part && formatText(part, i, state)
+    ),
+  );
 }
 
 /**

@@ -83,7 +83,8 @@ export default function RpSceneEditPage() {
 
   const place = places.find((p) => p.id === scene.placeId);
   const placesById = new Map(places.map((p) => [p.id, p]));
-  const episodeOptions = episodes.map((e) => ({ value: e.id, label: [e.stories?.[0]?.name, e.title].filter(Boolean).join(' — ') }));
+  // Épisodes racontés par un récit écrit : pas de scène (sauf ceux déjà liés à cette scène, qu'on peut retirer)
+  const episodeOptions = episodes.filter((e) => e.contentMode !== 'narrative' || scene.episodeIds.includes(e.id)).map((e) => ({ value: e.id, label: [e.stories?.[0]?.name, e.title].filter(Boolean).join(' — ') }));
   const canDelete = isAdmin || scene.createdBy === user?.id;
   const { messages } = scene;
 

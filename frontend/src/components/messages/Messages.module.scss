@@ -433,6 +433,32 @@
   color: var(--fg-subtle);
 }
 
+// Code (```…```) : police à chasse fixe, droit, sur un fond discret ; en bloc s'il fait plusieurs lignes
+.code {
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklab, var(--fg) 8%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.875em;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: pre-wrap;
+  color: var(--fg);
+}
+
+.codeBlock {
+  display: block;
+  margin-block: space(1);
+  padding: space(2) space(3);
+  overflow-x: auto;
+  line-height: 1.45;
+  text-align: left;
+  white-space: pre;
+}
+
 .hrpTag {
   margin-right: space(1);
   padding: 0 0.3em;
@@ -1207,6 +1233,12 @@
   min-width: min(12rem, 100%);
 }
 
+.sceneSort {
+  display: flex;
+  align-items: center;
+  gap: space(1);
+}
+
 .sceneList {
   display: grid;
   gap: space(2);
@@ -1831,14 +1863,24 @@
   color: var(--fg);
 }
 
+// Action : en italique, posée contre un trait à la couleur du personnage (« ce qu'il fait »)
 .vnAction {
   font-style: italic;
   color: var(--fg-muted);
 }
 
+// Pensée : droite, dans une bulle de pensée en pointillés, annoncée par un petit « Pensée » (« ce qu'il pense »)
 .vnThought {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: space(2);
+  padding: space(2.5) space(4) space(2);
+  border: 2px dashed color-mix(in oklab, var(--vn-tint, var(--fg-muted)) 55%, transparent);
+  border-radius: 2rem;
+  background: color-mix(in oklab, var(--vn-tint, var(--secondary-ink)) 10%, transparent);
+  color: color-mix(in oklab, var(--fg) 75%, var(--secondary-ink));
   font-style: italic;
-  color: color-mix(in oklab, var(--fg-muted) 80%, var(--secondary-ink));
 }
 
 .vnWhisper {

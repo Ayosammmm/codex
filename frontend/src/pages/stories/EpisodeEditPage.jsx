@@ -4,7 +4,9 @@ import { ArrowLeft, Trash2 } from '@/components/ui/icons';
 import { uploadUrl } from '@/api/client';
 import { useDeleteEntity, useSaveEntity } from '@/api/queries';
 import { useEpisodeScenes, useRoleplayOverview, useSetEpisodeScenes } from '@/api/roleplay';
-import { sortedEpisodes } from '@/config/stories';
+import { useEpisodeMessages } from '@/api/messages';
+import { EPISODE_CONTENT_MODES, sortedEpisodes } from '@/config/stories';
+import { Segmented } from '@/components/ui/Segmented';
 import { Button } from '@/components/ui/Button';
 import { Combobox } from '@/components/ui/Combobox';
 import { Dialog } from '@/components/ui/Dialog';
@@ -15,12 +17,13 @@ import { EntityThemeZone } from '@/components/entity/EntityThemeZone';
 import { useImagePreview } from '@/components/entity/useImagePreview';
 import form from '@/components/entity/EntityForm.module.scss';
 import { CastField } from '@/components/stories/CastField';
+import { EpisodeScenesField } from '@/components/stories/EpisodeScenesField';
 import { useEpisodeForm } from '@/components/stories/useEpisodeForm';
 import { EpisodeNarrativeEditor } from '@/components/stories/EpisodeNarrative';
 import { FormActionBar } from '@/components/universe/FormActionBar';
 import { FormSection } from '@/components/universe/UniverseForm';
 import { useUnsavedChangesGuard } from '@/components/universe/useUnsavedChangesGuard';
-import { universePath } from '@/utils/universe';
+import { plural, universePath } from '@/utils/universe';
 import page from '../Page.module.scss';
 import { EpisodeLoader } from './EpisodeLoader';
 import { useNarrativeReferences } from './useNarrativeReferences';
@@ -69,7 +72,14 @@ function EpisodeEditor({ universe, story, episode }) {
   const [sceneDraft, setSceneDraft] = useState(null);
   const savedSceneIds = linkedScenes.map((s) => s.id);
   const sceneIds = sceneDraft ?? savedSceneIds;
-  const scenesDirty = sceneDraft !== null && [...sceneDraft].sort().join() !== [...savedSceneIds].sort().join();
+  // Contenu de l'épisode, l'un ou l'autre : récit écrit, ou scènes de roleplay. Pas encore choisi (épisode d'avant ce
+  // choix) : les scènes s'il en a, le récit sinon. Sans le module Roleplay : le récit.
+  const { data: narrativeMessages = [] } = useEpisodeMessages(episode?.id, { enabled: !isNew });
+  const contentMode = modules.roleplay ? (f.contentMode ?? (savedSceneIds.length ? 'scenes' : 'narrative')) : 'narrative';
+  // Récit écrit : les scènes liées sont retirées à l'enregistrement
+  const scenesToSave = contentMode === 'scenes' ? sceneIds : [];
+  // L'ordre compte : c'est celui des scènes sur la fiche de l'épisode
+  const scenesDirty = modules.roleplay && scenesToSave.join() !== savedSceneIds.join();
   const isDirty = state.isDirty || scenesDirty;
   const pending = save.isPending || setScenes.isPending;
   const guard = useUnsavedChangesGuard(isDirty && !pending);
@@ -96,14 +106,14 @@ function EpisodeEditor({ universe, story, episode }) {
     const found = state.validate();
     setErrors(found);
     if (Object.keys(found).length) return;
-    const { values, images } = state.toSubmit({ universeId: universe.id, storyId: isNew ? story.id : null, modules });
+    const { values, images } = state.toSubmit({ universeId: universe.id, storyId: isNew ? story.id : null, modules, contentMode });
     save.mutate(
       { id: episode?.id, values, images },
       {
         onSuccess: async (saved) => {
           if (scenesDirty) {
             try {
-              await setScenes.mutateAsync({ episodeId: saved.id, sceneIds: sceneDraft });
+              await setScenes.mutateAsync({ episodeId: saved.id, sceneIds: scenesToSave });
               setSceneDraft(null);
             } catch (err) {
               toast.error(`Scènes de roleplay non enregistrées : ${err.message}`);
@@ -149,8 +159,25 @@ function EpisodeEditor({ universe, story, episode }) {
               </Field>
             </FormSection>
 
+            {/* Contenu : récit écrit ou scènes de roleplay, l'un ou l'autre (choix enregistré avec le formulaire) */}
+            {modules.roleplay && (
+              <FormSection id="contenu" title="Contenu" description="Un épisode se raconte soit par un récit écrit directement ici, soit par des scènes du roleplay.">
+                <Segmented label="Contenu de l’épisode" options={EPISODE_CONTENT_MODES} value={contentMode} onChange={(mode) => update({ contentMode: mode })} />
+                {contentMode === 'scenes' && narrativeMessages.length > 0 && (
+                  <p className={form.note}>
+                    Le récit déjà écrit ({plural(narrativeMessages.length, 'message')}) est conservé, mais ne s’affiche plus sur la fiche. Repassez sur « Récit écrit » pour le retrouver.
+                  </p>
+                )}
+                {contentMode === 'narrative' && savedSceneIds.length > 0 && (
+                  <p className={form.note}>
+                    {savedSceneIds.length > 1 ? `Les ${savedSceneIds.length} scènes liées seront retirées` : 'La scène liée sera retirée'} de l’épisode à l’enregistrement (les scènes elles-mêmes sont conservées).
+                  </p>
+                )}
+              </FormSection>
+            )}
+
             {/* Récit en messages : enregistré à l'envoi de chaque message, pas avec le formulaire */}
-            {isNew ? (
+            {contentMode === 'scenes' ? null : isNew ? (
               <FormSection id="recit" title="Récit" description="Le récit s’écrit en messages, au nom des personnages : ajoutez d’abord l’épisode pour pouvoir l’écrire." />
             ) : (
               <FormSection
@@ -159,6 +186,30 @@ function EpisodeEditor({ universe, story, episode }) {
                 description="L’épisode raconté en messages, au nom des personnages ou en narration. Il se lit sur la fiche, en fil ou en visual novel. Chaque message est enregistré dès son envoi."
               >
                 <EpisodeNarrativeEditor universe={universe} episode={episode} castIds={castIds} soundOn={modules.sound} />
+              </FormSection>
+            )}
+
+            {contentMode === 'scenes' && (
+              <FormSection
+                id="roleplay"
+                title="Scènes de roleplay"
+                description="Les scènes de roleplay qui racontent cet épisode : elles s’affichent sur sa fiche, et se lisent dans l’histoire, dans cet ordre."
+              >
+                <Field
+                  label="Scènes liées"
+                  hint={roleplay && !roleplay.scenes.length ? 'Aucune scène dans cet univers : créez-en depuis un fil de roleplay (bouton « Scènes »).' : undefined}
+                >
+                  {(props) => (
+                    <EpisodeScenesField
+                      id={props.id}
+                      universe={universe}
+                      scenes={roleplay?.scenes || []}
+                      placeNames={placeNames}
+                      value={sceneIds}
+                      onChange={setSceneDraft}
+                    />
+                  )}
+                </Field>
               </FormSection>
             )}
 
@@ -186,27 +237,6 @@ function EpisodeEditor({ universe, story, episode }) {
                 </Field>
               )}
             </FormSection>
-
-            {modules.roleplay && (
-              <FormSection id="roleplay" title="Scènes de roleplay" description="Les scènes de roleplay qui racontent cet épisode : elles apparaissent sur sa fiche.">
-                <Field
-                  label="Scènes liées"
-                  hint={roleplay && !roleplay.scenes.length ? 'Aucune scène dans cet univers : créez-en depuis un fil de roleplay (bouton « Scènes »).' : undefined}
-                >
-                  {(props) => (
-                    <Combobox
-                      {...props}
-                      multiple
-                      options={(roleplay?.scenes || []).map((s) => ({ value: s.id, label: s.title, description: placeNames.get(s.placeId) }))}
-                      value={sceneIds}
-                      onChange={setSceneDraft}
-                      placeholder="Lier une scène…"
-                      emptyText="Aucune scène"
-                    />
-                  )}
-                </Field>
-              </FormSection>
-            )}
 
             <AppearanceSection
               state={state}

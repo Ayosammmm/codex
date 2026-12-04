@@ -13,6 +13,9 @@ const toFormState = (e) => ({
     .map((c) => ({ characterId: c.id, role: episodeRole(c) })),
   placeIds: e?.places?.map((p) => p.id) || [],
   eventIds: e?.events?.map((ev) => ev.id) || [],
+  // Contenu : 'narrative' (récit en messages) ou 'scenes' (scènes de roleplay) ; null : pas encore choisi
+  // (épisode d'avant ce choix : la page d'édition le déduit de ce qu'il contient)
+  contentMode: e?.contentMode ?? null,
   // Fond propre (sinon celui de l'histoire)
   backgroundMode: !e?.background && isHexColor(e?.backgroundColor) ? 'color' : 'image',
   backgroundColor: e?.backgroundColor || null,
@@ -39,10 +42,12 @@ export function useEpisodeForm(episode) {
   const isDirty = JSON.stringify(form) !== JSON.stringify(initial) || Object.keys(images).length > 0;
   const validate = () => (form.title.trim() ? {} : { title: 'Le titre de l’épisode est requis.' });
 
-  const toSubmit = ({ universeId, storyId, modules }) => {
+  /** `contentMode` : contenu choisi (ou déduit), enregistré avec l'épisode. */
+  const toSubmit = ({ universeId, storyId, modules, contentMode }) => {
     const values = {
       universe_id: universeId,
       title: form.title.trim(),
+      contentMode,
       characters: form.characters,
       placeIds: form.placeIds,
       backgroundColor: form.backgroundMode === 'color' ? form.backgroundColor : null,

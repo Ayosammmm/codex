@@ -43,6 +43,8 @@ const RpScene = sequelize.define('RpScene', {
 const RpSceneEpisode = sequelize.define('RpSceneEpisode', {
   sceneId: { type: DataTypes.INTEGER, primaryKey: true },
   episodeId: { type: DataTypes.INTEGER, primaryKey: true },
+  // Place de la scène dans l'épisode, choisie dans l'édition de l'épisode (null : liens d'avant ce choix → ordre chronologique)
+  position: { type: DataTypes.INTEGER, allowNull: true },
 }, {
   tableName: 'rp_scene_episodes',
   engine: 'InnoDB',
