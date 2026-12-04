@@ -149,6 +149,19 @@
   font-size: 1.0625rem;
 }
 
+// Description de l'épisode, en texte simple, coupée à deux lignes
+.episodeSummary {
+  display: -webkit-box;
+  margin-top: space(0.5);
+  overflow: hidden;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--fg-muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
 .episodeMeta {
   display: flex;
   flex-wrap: wrap;

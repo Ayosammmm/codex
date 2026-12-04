@@ -1,6 +1,7 @@
 import { IMG } from '@/api/client';
 import { Link } from 'react-router';
-import { CalendarRange, MapPin, Plus } from '@/components/ui/icons';
+import { CalendarRange, MapPin, Play, Plus } from '@/components/ui/icons';
+import { readingHref, readingTarget, useStoryReadingEntries } from './storyReading';
 import { importanceColor } from '@/config/events';
 import { EPISODE_ROLES, episodeRole, sortedEpisodes, storyCharacters, storyImage, storyLinked, storyPeriod } from '@/config/stories';
 import { Badge } from '@/components/ui/Badge';
@@ -27,6 +28,9 @@ export function StorySheet({ universe, story: s, modules, actions }) {
   const places = storyLinked(s, 'places').sort((a, b) => a.name.localeCompare(b.name, 'fr'));
   const events = modules.events ? storyLinked(s, 'events').sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9)) : [];
   const episodePath = (ep) => universePath(universe, `histoires/${s.id}/episodes/${ep.id}`);
+  // « Commencer l'histoire » : première lecture (scène de roleplay ou épisode à récit écrit), en visual novel
+  const reading = useStoryReadingEntries(s.id, { roleplay: modules.roleplay });
+  const start = readingTarget(reading?.[0]);
 
   return (
     <article className={styles.sheet}>
@@ -44,7 +48,14 @@ export function StorySheet({ universe, story: s, modules, actions }) {
               {[plural(episodes.length, 'épisode'), cast.length > 0 && plural(cast.length, 'personnage')].filter(Boolean).join(' · ')}
             </p>
           </div>
-          {actions && <div className={styles.actions}>{actions}</div>}
+          <div className={styles.actions}>
+            {start && (
+              <Button as={Link} to={readingHref(universe, s.id, start)} variant="primary" icon={Play}>
+                Commencer l’histoire
+              </Button>
+            )}
+            {actions}
+          </div>
         </div>
       </header>
 
@@ -72,6 +83,7 @@ export function StorySheet({ universe, story: s, modules, actions }) {
                       <span className={styles.srOnly}>Épisode {i + 1} : </span>
                       {ep.title}
                     </span>
+                    {plainText(ep.description) && <span className={styles.episodeSummary}>{plainText(ep.description)}</span>}
                     {(shown.length > 0 || ep.places?.length > 0) && (
                       <span className={styles.episodeMeta}>
                         <AvatarStack members={shown.slice(0, 5)} total={shown.length} className={styles.stack} />

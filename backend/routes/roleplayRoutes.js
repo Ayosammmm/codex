@@ -17,6 +17,8 @@ router.put("/places/:placeId/read", roleplay.markRead);
 router.get("/characters/:characterId", roleplay.characterActivity);
 router.get("/episodes/:episodeId/scenes", roleplay.episodeScenes);
 router.put("/episodes/:episodeId/scenes", roleplay.setEpisodeScenes);
+// Ordre de lecture d'une histoire : scènes de roleplay et épisodes à récit écrit (bouton « Commencer l'histoire »)
+router.get("/stories/:storyId/reading", roleplay.storyReading);
 router.post("/scenes", roleplay.createScene);
 router.get("/scenes/:id", roleplay.getScene);
 // Scène hors roleplay : messages écrits directement dans la scène

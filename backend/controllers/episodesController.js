@@ -28,6 +28,7 @@ function pickEpisodeFields(body) {
   const data = {};
   if (body.title !== undefined) data.title = typeof body.title === "string" ? body.title.trim() : body.title;
   if (body.order !== undefined) data.order = toId(body.order);
+  if (body.description !== undefined) data.description = body.description || null;
   if (body.backgroundColor !== undefined) data.backgroundColor = isHexColor(body.backgroundColor) ? body.backgroundColor.toLowerCase() : null;
   if (body.contentMode !== undefined) data.contentMode = CONTENT_MODES.includes(body.contentMode) ? body.contentMode : null;
   return data;

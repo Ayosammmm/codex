@@ -26,7 +26,7 @@ export default function StoryPage() {
                 key={story.id}
                 universe={universe}
                 story={story}
-                modules={{ events: isModuleEnabled(getModulesState(universe), 'events') }}
+                modules={{ events: isModuleEnabled(getModulesState(universe), 'events'), roleplay: isModuleEnabled(getModulesState(universe), 'roleplay') }}
                 actions={
                   canEdit('story', story.id) && (
                     <Button as={Link} to={universePath(universe, `histoires/${story.id}/modifier`)} variant="primary" icon={Pencil}>

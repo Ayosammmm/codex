@@ -25,7 +25,8 @@ const detailIncludes = [
   {
     model: Episode,
     as: "episodes",
-    attributes: ["id", "title", "order"],
+    // Description : résumé de chaque épisode dans la liste de la fiche
+    attributes: ["id", "title", "order", "description"],
     through: { attributes: [] },
     include: [
       { model: Character, as: "characters", attributes: CHARACTER_ATTRIBUTES, through: { attributes: ["role"] } },
