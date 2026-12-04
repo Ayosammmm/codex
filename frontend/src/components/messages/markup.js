@@ -5,7 +5,7 @@
  *   *texte*     action
  *   « texte »   citation (aussi "texte" et “texte”) : reste dans le passage qui l'entoure, guillemets compris
  *   [texte]     pensée
- *   ~texte~     chuchotement
+ *   ~~texte~~   chuchotement (un ~ seul reste du texte : « ~10 km », « ~ »)
  *   **texte**   gras, à l'intérieur de n'importe quel passage (ex. ***action en gras*** ou ***action** en partie*)
  *   # texte     titre, en début de ligne (# à ###, du plus grand au plus petit) : le passage de cette ligne
  *               s'affiche en grand (`heading` : 1, 2 ou 3), quel que soit son type (# *action*, ## [pensée]…)
@@ -27,7 +27,7 @@ export const RP_MARKUP = [
   { type: 'dialogue', label: 'Dialogue', example: 'On lève l’ancre ce soir, comme dit le « vieux loup ».', hint: 'texte sans balise ; « … » et "…" citent sans couper la bulle' },
   { type: 'action', label: 'Action', example: '*Il pose sa chope.*', hint: '* … *' },
   { type: 'thought', label: 'Pensée', example: '[Pourvu qu’ils suivent…]', hint: '[ … ]' },
-  { type: 'whisper', label: 'Chuchotement', example: '~Ils nous écoutent…~', hint: '~ … ~' },
+  { type: 'whisper', label: 'Chuchotement', example: '~~Ils nous écoutent…~~', hint: '~~ … ~~' },
   { type: 'shout', label: 'Exclamation', example: '« Non ! » « Non !! » « NON !!! »', hint: '! · !! · !!!' },
   { type: 'sound', label: 'Onomatopée', example: '{BAM}', hint: '{ … }' },
   { type: 'hrp', label: 'Hors roleplay', example: '((je reviens dans 5 min))', hint: '(( … ))' },
@@ -104,7 +104,7 @@ const NBSP_BEFORE_MARK = new RegExp(`([\\p{L}\\p{N}][${BOLD_OPEN}${BOLD_CLOSE}]*
 export const frenchSpacing = (text) => text.replace(NBSP_BEFORE_MARK, '$1\u00A0$2');
 
 
-const PATTERN = /\(\(([\s\S]+?)\)\)|\{([^{}\n]+?)\}|\*([^*\n]+?)\*|«\s*([\s\S]+?)\s*»|“([\s\S]+?)”|"([^"]+?)"|\[([^[\]]+?)\]|~([^~\n]+?)~/g;
+const PATTERN = /\(\(([\s\S]+?)\)\)|\{([^{}\n]+?)\}|\*([^*\n]+?)\*|«\s*([\s\S]+?)\s*»|“([\s\S]+?)”|"([^"]+?)"|\[([^[\]]+?)\]|~~((?:(?!~~)[^\n])+?)~~/g;
 const GROUP_TYPES = [null, 'hrp', 'sound', 'action', 'dialogue', 'dialogue', 'dialogue', 'thought', 'whisper'];
 
 // Bulles qui peuvent se hérisser de piques

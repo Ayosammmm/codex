@@ -677,6 +677,46 @@ $inner: calc(100% - #{$d});
   letter-spacing: 0.02em;
 }
 
+// --- Bulles teintes à la couleur du personnage qui parle (`--bubble-tint`, posé par MessageContent) ---
+// Fond légèrement teinté, contour plus franc ; le texte garde ses couleurs (lisibilité). Bulles hérissées :
+// même principe, par leurs variables de fond et de contour.
+.tinted {
+  .dialogue:not(.shout) {
+    border-color: color-mix(in oklab, var(--bubble-tint) 50%, var(--border));
+    background: color-mix(in oklab, var(--bubble-tint) 14%, var(--surface));
+  }
+
+  .thought:not(.shout),
+  .thought:not(.shout)::before,
+  .thought:not(.shout)::after {
+    border-color: color-mix(in oklab, var(--bubble-tint) 60%, transparent);
+  }
+
+  .thought:not(.shout) {
+    background: color-mix(in oklab, var(--bubble-tint) 10%, color-mix(in oklab, var(--surface) 60%, transparent));
+  }
+
+  .whisper:not(.shout) {
+    border-color: color-mix(in oklab, var(--bubble-tint) 65%, transparent);
+    background: color-mix(in oklab, var(--bubble-tint) 9%, color-mix(in oklab, var(--surface) 55%, transparent));
+  }
+
+  .shout {
+    --burst-line: color-mix(in oklab, var(--bubble-tint) 55%, var(--border-strong));
+    --burst-fill: color-mix(in oklab, var(--bubble-tint) 14%, var(--surface));
+  }
+
+  .thought.shout,
+  .whisper.shout {
+    --burst-fill: color-mix(in oklab, var(--bubble-tint) 10%, color-mix(in oklab, var(--surface) 70%, var(--bg)));
+  }
+
+  .shout2,
+  .shout3 {
+    --burst-line: color-mix(in oklab, var(--bubble-tint) 70%, var(--fg-muted));
+  }
+}
+
 // Onomatopée
 .sound {
   font-family: var(--font-title);

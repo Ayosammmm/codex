@@ -8,6 +8,7 @@ import { CharacterAvatar } from '@/components/characters/CharacterAvatar';
 import { characterName } from '@/config/characters';
 import { normalizeText } from '@/components/entity/useListState';
 import { cx } from '@/components/ui/cx';
+import { isHexColor } from '@/theme/color';
 import { compressionNotice, isImageFile, prepareImage } from '@/components/ui/compressImage';
 import { useToast } from '@/components/ui/Toast';
 import { MessageContent } from './Message';
@@ -445,7 +446,14 @@ export function MessageComposer({ characters, storageKey, onSend, onError, sendi
             <div key={i} className={styles.previewPart}>
               <p className={styles.previewSpeakers}>{p.characterIds.map((id) => characterName(shownIn({ forms: p.formIds }, id))).join(' & ') || 'Narration'}</p>
               {p.command && <p className={styles.previewCommand}>Commande : /{p.command}</p>}
-              {p.content && <MessageContent content={p.content} plain={p.characterIds.length ? 'dialogue' : 'narration'} />}
+              {p.content && (
+                <MessageContent
+                  content={p.content}
+                  plain={p.characterIds.length ? 'dialogue' : 'narration'}
+                  // Bulles teintes comme dans le fil : couleur du premier personnage qui en a une
+                  tint={p.characterIds.map((id) => shownIn({ forms: p.formIds }, id)?.colors?.primary).find(isHexColor)}
+                />
+              )}
             </div>
           ))}
         </div>
@@ -589,7 +597,7 @@ export function MessageComposer({ characters, storageKey, onSend, onError, sendi
                   seg.command
                     ? findCommand(seg.command)?.hint || 'Commentaire du jet (facultatif)…'
                     : seg.characterIds.length
-                      ? 'Ce qu’il dit *ce qu’il fait* (ce qu’il pense) ~ce qu’il chuchote~…'
+                      ? 'Ce qu’il dit *ce qu’il fait* [ce qu’il pense] ~~ce qu’il chuchote~~…'
                       : index === 0
                         ? characters.length
                           ? 'Narration… ou « / » pour un personnage ou un jet (/d20)'

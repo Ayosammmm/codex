@@ -6,6 +6,7 @@ import { compressionNotice, isImageFile, prepareImage } from '@/components/ui/co
 import { CharacterAvatar } from '@/components/characters/CharacterAvatar';
 import { characterName } from '@/config/characters';
 import { cx } from '@/components/ui/cx';
+import { isHexColor } from '@/theme/color';
 import { universePath } from '@/utils/universe';
 import { BOLD_CLOSE, BOLD_OPEN, CODE_OPEN, CODE_CLOSE, formatRpDate, frenchSpacing, parseRp, shoutLevel, stripHeadingMarks } from './markup';
 import { useAutoGrow } from './autoGrow';
@@ -64,13 +65,14 @@ export function MessageText({ text }) {
  * `plain` : type du texte sans balise ('dialogue' pour un personnage, 'narration' par défaut).
  * Une bulle avec des « ! » est hérissée de piques, plus ou moins selon leur nombre.
  * Les liens de GIF Tenor / Klipy sont affichés comme GIF sous le texte (voir gifs.js).
+ * `tint` : couleur (#rrggbb) du personnage qui parle, qui teinte ses bulles (dialogue, pensée, chuchotement).
  */
-export function MessageContent({ content, hideHrp = false, plain = 'narration' }) {
+export function MessageContent({ content, hideHrp = false, plain = 'narration', tint }) {
   // GIF Tenor / Klipy : liens retirés du texte, affichés à la fin
   const { text, gifs } = extractGifs(content);
   const segments = parseRp(text, { plain }).filter((s) => !(hideHrp && s.type === 'hrp'));
   return (
-    <div className={styles.content}>
+    <div className={cx(styles.content, tint && styles.tinted)} style={tint ? { '--bubble-tint': tint } : undefined}>
       {segments.map((s, i) => {
         const level = shoutLevel(s);
         // 2 « ! » et plus : bulle de cri (contour SVG à piques)
@@ -95,6 +97,9 @@ export function MessageContent({ content, hideHrp = false, plain = 'narration' }
     </div>
   );
 }
+
+/** Couleur des bulles d'un message : couleur principale du premier personnage qui en a une (comme en visual novel). */
+const speakerTint = (speakers) => speakers.find((c) => isHexColor(c.colors?.primary))?.colors.primary;
 
 const shortTime = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
@@ -368,7 +373,9 @@ export function Message({ universe, message, charactersById, before, after, hide
             </div>
           ) : (
             <>
-              {message.content && <MessageContent content={message.content} hideHrp={hideHrp} plain={speakers.length ? 'dialogue' : 'narration'} />}
+              {message.content && (
+                <MessageContent content={message.content} hideHrp={hideHrp} plain={speakers.length ? 'dialogue' : 'narration'} tint={speakerTint(speakers)} />
+              )}
               {/* Suite d'un message (sans en-tête) : date de modification sous le texte */}
               {compact && edited && (
                 <time className={styles.editedNote} dateTime={message.updatedAt}>
