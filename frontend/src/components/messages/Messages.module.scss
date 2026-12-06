@@ -73,7 +73,7 @@
   display: flex;
   flex-direction: column;
   gap: space(1);
-  max-width: 52rem;
+  max-width: 70rem;
   margin-inline: auto;
 }
 
@@ -409,6 +409,8 @@
   flex-direction: column;
   align-items: flex-start;
   gap: space(1.5);
+  // Texte du roleplay un peu plus petit que le reste de l'interface (onomatopées exclues : en rem)
+  font-size: 0.875rem;
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -429,7 +431,7 @@
 }
 
 .hrp {
-  font-size: 0.8125rem;
+  font-size: 0.8125em;
   color: var(--fg-subtle);
 }
 
@@ -447,7 +449,6 @@
 // Bulle de dialogue
 .dialogue {
   position: relative;
-  max-width: min(36rem, 100%);
   padding: space(2) space(3);
   border: var(--border-w) solid var(--border);
   border-radius: 1rem 1rem 1rem 0.25rem;
@@ -459,7 +460,6 @@
 // Bulle de pensée : contour en pointillés, petites bulles qui s'échappent
 .thought {
   position: relative;
-  max-width: min(36rem, 100%);
   margin-left: space(3);
   padding: space(2) space(3.5);
   border: 2px dashed color-mix(in oklab, var(--fg-muted) 45%, transparent);
@@ -500,7 +500,7 @@
   border: 1px dotted color-mix(in oklab, var(--fg-muted) 60%, transparent);
   border-radius: 1rem 1rem 1rem 0.25rem;
   background: color-mix(in oklab, var(--surface) 55%, transparent);
-  font-size: 0.875rem;
+  font-size: 0.875em;
   font-style: italic;
   letter-spacing: 0.01em;
   color: var(--fg-muted);
@@ -729,7 +729,7 @@
 
   > * {
     width: 100%;
-    max-width: 52rem;
+    max-width: 70rem;
     margin-inline: auto;
   }
 }
@@ -1679,11 +1679,11 @@
   background: color-mix(in oklab, var(--surface) 90%, transparent);
   box-shadow: var(--elev-lg);
   backdrop-filter: blur(6px);
-  font-size: 1.0625rem;
+  font-size: 0.9375rem;
   animation: vn-fade 0.3s ease-out both;
 
   @include up(lg) {
-    font-size: 1.125rem;
+    font-size: 1rem;
   }
 }
 
@@ -1697,7 +1697,7 @@
   // Texte blanc ou foncé selon la couleur du personnage (une couleur claire garde un nom lisible)
   color: var(--vn-tint-fg, var(--primary-fg));
   font-family: var(--font-title);
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 700;
   transform: translateY(-60%);
 }
