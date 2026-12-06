@@ -40,8 +40,8 @@ function StartEpisodeButton({ universe, story, episode, contentMode }) {
 }
 
 /**
- * Fiche d'un épisode :sa place dans l'histoire, le récit (en messages), les personnages par rôle,
- * les lieux et les événements (module actif), puis la navigation vers les épisodes voisins.
+ * Fiche d'un épisode : sa place dans l'histoire, le récit (en messages) ou les scènes de roleplay,
+ * suivis de la navigation vers les épisodes voisins, puis les personnages par rôle, les lieux et les événements (module actif).
  * - `episodes` : épisodes de l'histoire dans l'ordre (pour le numéro et la navigation)
  */
 export function EpisodeSheet({ universe, story, episode: ep, episodes, modules, actions }) {
@@ -82,7 +82,35 @@ export function EpisodeSheet({ universe, story, episode: ep, episodes, modules, 
           <p className={styles.note}>Le récit de cet épisode n’est pas encore écrit.</p>
         </EpisodeNarrative>
       )}
+      {/* Scènes de roleplay, avant les personnages (épisode d'avant le choix du contenu : sous son récit) */}
       {contentMode === 'scenes' && <EpisodeScenesSection universe={universe} episode={ep} story={story} empty={<p className={styles.note}>Aucune scène de roleplay n’est encore liée à cet épisode.</p>} />}
+      {contentMode === null && <EpisodeScenesSection universe={universe} episode={ep} story={story} />}
+
+      {/* Épisodes voisins : juste après le contenu, avant les personnages */}
+      {(prev || next) && (
+        <nav aria-label="Épisodes voisins" className={styles.pager}>
+          {prev ? (
+            <Link to={path(prev)} className={styles.pagerLink}>
+              <ArrowLeft aria-hidden />
+              <span>
+                <span className={styles.pagerLabel}>Épisode précédent</span>
+                <span className={styles.pagerTitle}>{prev.title}</span>
+              </span>
+            </Link>
+          ) : (
+            <span />
+          )}
+          {next && (
+            <Link to={path(next)} className={`${styles.pagerLink} ${styles.pagerNext}`}>
+              <span>
+                <span className={styles.pagerLabel}>Épisode suivant</span>
+                <span className={styles.pagerTitle}>{next.title}</span>
+              </span>
+              <ArrowRight aria-hidden />
+            </Link>
+          )}
+        </nav>
+      )}
 
       {characters.length > 0 && (
         <SheetSection id="personnages" title="Personnages">
@@ -126,9 +154,9 @@ export function EpisodeSheet({ universe, story, episode: ep, episodes, modules, 
           <ul className={styles.events}>
             {events.map((ev) => (
               <li key={ev.id}>
-                <Link to={universePath(universe, `evenements/${ev.id}`)} className={styles.event} style={{ '--tone': importanceColor(ev.importance) || 'var(--border-strong)' }}>
+                <Link to={universePath(universe, `evenemens/${ev.id}`)} className={styles.event} style={{ '--tone': importanceColor(ev.importance) || 'var(--border-strong)' }}>
                   <span className={styles.eventName}>{ev.name}</span>
-                  <span className={styles.eventMeta}>
+                  <span className={styles.eventMeta}>t
                     {ev.date && <span>{ev.date}</span>}
                     {ev.importance && <Badge color={importanceColor(ev.importance)}>{ev.importance}</Badge>}
                   </span>
@@ -137,34 +165,6 @@ export function EpisodeSheet({ universe, story, episode: ep, episodes, modules, 
             ))}
           </ul>
         </SheetSection>
-      )}
-
-      {/* Épisode d'avant le choix du contenu : ses scènes de roleplay, sous le reste */}
-      {contentMode === null && <EpisodeScenesSection universe={universe} episode={ep} story={story} />}
-
-      {(prev || next) && (
-        <nav aria-label="Épisodes voisins" className={styles.pager}>
-          {prev ? (
-            <Link to={path(prev)} className={styles.pagerLink}>
-              <ArrowLeft aria-hidden />
-              <span>
-                <span className={styles.pagerLabel}>Épisode précédent</span>
-                <span className={styles.pagerTitle}>{prev.title}</span>
-              </span>
-            </Link>
-          ) : (
-            <span />
-          )}
-          {next && (
-            <Link to={path(next)} className={`${styles.pagerLink} ${styles.pagerNext}`}>
-              <span>
-                <span className={styles.pagerLabel}>Épisode suivant</span>
-                <span className={styles.pagerTitle}>{next.title}</span>
-              </span>
-              <ArrowRight aria-hidden />
-            </Link>
-          )}
-        </nav>
       )}
     </article>
   );

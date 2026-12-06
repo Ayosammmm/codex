@@ -12,8 +12,8 @@
  *   ```texte``` code, tel quel (aucune balise n'y est lue), sur une ou plusieurs lignes ; un mot seul sur la
  *               première ligne (```js) est le langage, non affiché
  * Le reste (texte sans balise) est du dialogue dans un message de personnage, de la narration sinon
- * (voir `plain` de parseRp). Dans un dialogue, une pensée ou un chuchotement, les « ! » hérissent la bulle
- * de piques (3 niveaux : voir shoutLevel).
+ * (voir `plain` de parseRp). Dans un dialogue, une pensée ou un chuchotement, les « ! » collés (!, !!, !!!) hérissent
+ * la bulle de piques (3 niveaux : voir shoutLevel).
  * Les guillemets ne coupent jamais une bulle : un personnage peut citer quelque chose au milieu de sa réplique.
  * Un saut de ligne, lui, coupe toujours la bulle de dialogue (une bulle par ligne).
  * Les guillemets sont toujours affichés tels quels.
@@ -110,8 +110,17 @@ const GROUP_TYPES = [null, 'hrp', 'sound', 'action', 'dialogue', 'dialogue', 'di
 // Bulles qui peuvent se hérisser de piques
 const BUBBLES = new Set(['dialogue', 'thought', 'whisper']);
 
-/** Intensité d'une bulle selon ses « ! » : 0 (aucun, ou passage d'une narration), 1, 2, ou 3 (trois et plus). */
-export const shoutLevel = ({ type, text, calm }) => (BUBBLES.has(type) && !calm ? Math.min(3, (text.match(/!/g) || []).length) : 0);
+/**
+ * Intensité d'une bulle selon ses « ! » collés : 0 (aucun, ou passage d'une narration), 1 (« ! »), 2 (« !! »),
+ * ou 3 (« !!! » et plus). Seule la plus longue suite compte : « Non ! Va-t'en ! » reste au niveau 1.
+ * Les marques de gras entre deux « ! » ne coupent pas la suite.
+ */
+const EXCLAMATION_RUNS = new RegExp(`!(?:[${BOLD_OPEN}${BOLD_CLOSE}]*!)*`, 'g');
+export const shoutLevel = ({ type, text, calm }) => {
+  if (!BUBBLES.has(type) || calm) return 0;
+  const longest = Math.max(0, ...(text.match(EXCLAMATION_RUNS) || []).map((run) => run.replace(/[^!]/g, '').length));
+  return Math.min(3, longest);
+};
 
 // Balises sans effet dans une narration : laissées telles quelles dans le texte
 const NOT_IN_NARRATION = new Set(['dialogue', 'sound']);

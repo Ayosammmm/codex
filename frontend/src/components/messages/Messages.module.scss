@@ -1739,11 +1739,17 @@ $inner: calc(100% - #{$d});
   top: 4rem;
   left: 50%;
   z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: space(2);
+  width: max-content;
   max-width: min(92vw, 52rem);
   transform: translateX(-50%);
   animation: vn-fade 0.4s ease-out both;
 
-  img {
+  img,
+  video {
     display: block;
     max-width: 100%;
     max-height: 48vh;
@@ -1751,6 +1757,13 @@ $inner: calc(100% - #{$d});
     border-radius: var(--r);
     box-shadow: var(--elev-lg);
     object-fit: contain;
+  }
+
+  // Lecteur Tenor (iframe) : carré, plus grand que dans le fil
+  iframe {
+    width: min(48vh, 92vw);
+    border: var(--border-w) solid var(--border);
+    box-shadow: var(--elev-lg);
   }
 }
 

@@ -10,6 +10,7 @@ import { isHexColor, readableTextOn } from '@/theme/color';
 import { cx } from '@/components/ui/cx';
 import { CODE_CLOSE, CODE_OPEN, balanceCode, parseRp, shoutLevel, splitLongText } from './markup';
 import { extractGifs } from './gifs';
+import { MessageGif } from './MessageGif';
 import { MessageText } from './Message';
 import { messageSpeakers } from './unknownSpeakers';
 import { MessageRoll } from './MessageRoll';
@@ -99,7 +100,7 @@ const readableMessages = (messages) => messages.filter((m) => !m.isHrp && !(m.ef
  */
 function readingSteps(messages) {
   return readableMessages(messages).flatMap((message, number) => {
-    // Liens de GIF retirés : la boîte de dialogue n'affiche que le texte
+    // Liens de GIF retirés : la boîte de dialogue n'affiche que le texte (les GIF s'affichent comme l'image du message)
     const segments = parseRp(extractGifs(message.content).text, { plain: message.characterIds.length ? 'dialogue' : 'narration' })
       .filter((s) => s.type !== 'hrp')
       // Passage trop long pour la boîte : lu en plusieurs fois, coupé en fin de phrase
@@ -123,7 +124,7 @@ const SCENE_LABELS = { previous: 'Scène précédente', next: 'Scène suivante',
  * - Fond et ambiance : `backdrop` ({ image, color } : fond d'origine, celui du lieu ou de l'épisode) et `ambience`
  *   (son d'origine, ou null), changés par les commandes /fond, /ambiance… au fil de la lecture
  *   (`effectsBefore` : ceux en vigueur avant le premier message).
- * - Image d'un message : affichée pendant la lecture de ses passages ; jet de dés : avec son dernier passage.
+ * - Image et GIF Tenor / Klipy d'un message : affichés pendant la lecture de ses passages ; jet de dés : avec son dernier passage.
  * - `previous` / `next` ({ href, title } ou null) : lectures voisines (scènes, épisodes), libellées par `labels`.
  * - Son d'un message (module « Son ») : lancé à son premier passage, par-dessus l'ambiance, et joué en boucle jusqu'au son
  *   d'un autre message ; petit bouton pause en bas à gauche.
@@ -242,6 +243,7 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
   const narration = !speakers.length;
   const tint = speakers.find((c) => isHexColor(c.colors?.primary))?.colors.primary;
   const image = current && !current.effect && current.imagePath ? uploadUrl(current.imagePath) : null;
+  const gifs = current ? extractGifs(current.content).gifs : [];
   const stop = (e) => e.stopPropagation();
 
   // Plein écran : la navigation de l'univers (sidebar, barre du haut) est masquée tant que la lecture est ouverte
@@ -316,10 +318,13 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
             ))}
           </div>
 
-          {/* Image envoyée avec le message : le temps de sa lecture */}
-          {image && (
+          {/* Image et GIF envoyés avec le message : le temps de sa lecture */}
+          {(image || gifs.length > 0) && (
             <div key={`img-${current.id}`} className={styles.vnImage}>
-              <img src={image} alt="Image du message" />
+              {image && <img src={image} alt="Image du message" />}
+              {gifs.map((gif, i) => (
+                <MessageGif key={`gif${i}`} gif={gif} />
+              ))}
             </div>
           )}
 
