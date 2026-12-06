@@ -8,7 +8,7 @@ import { AmbientSound } from '@/components/sound/AmbientSound';
 import { soundName } from '@/components/sound/soundFiles';
 import { isHexColor, readableTextOn } from '@/theme/color';
 import { cx } from '@/components/ui/cx';
-import { parseRp, shoutLevel, splitLongText } from './markup';
+import { CODE_CLOSE, CODE_OPEN, balanceCode, parseRp, shoutLevel, splitLongText } from './markup';
 import { extractGifs } from './gifs';
 import { MessageText } from './Message';
 import { messageSpeakers } from './unknownSpeakers';
@@ -21,12 +21,35 @@ import styles from './Messages.module.scss';
 const CHARS_PER_SECOND = 120;
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+// Bloc de code (plusieurs lignes) : ses lettres apparaissent deux fois plus vite
+const CODE_BLOCK_SPEED = 2;
+
 /**
- * Lettres affichées du passage `text` à l'étape `index` : elles apparaissent une par une, à CHARS_PER_SECOND.
- * Renvoie { shown, rest, typing, finish } : `finish()` affiche tout de suite le reste.
+ * Moment d'apparition de chaque lettre de `chars`, en « lettres » (1 par lettre ; 1 / CODE_BLOCK_SPEED dans un bloc de
+ * code ; 0 pour les repères du code) : la lettre i est affichée quand le temps écoulé × CHARS_PER_SECOND l'atteint.
+ */
+function letterTimes(chars) {
+  const times = [];
+  let time = 0;
+  let inBlock = false;
+  chars.forEach((ch, i) => {
+    if (ch === CODE_OPEN) {
+      const end = chars.indexOf(CODE_CLOSE, i);
+      inBlock = chars.slice(i, end < 0 ? undefined : end).includes('\n');
+    } else if (ch === CODE_CLOSE) inBlock = false;
+    else time += inBlock ? 1 / CODE_BLOCK_SPEED : 1;
+    times.push(time);
+  });
+  return times;
+}
+
+/**
+ * Lettres affichées du passage `text` à l'étape `index` : elles apparaissent une par une, à CHARS_PER_SECOND (deux fois
+ * plus vite dans un bloc de code). Renvoie { shown, rest, typing, finish } : `finish()` affiche tout de suite le reste.
  */
 function useTypewriter(text, index) {
   const chars = useMemo(() => Array.from(text), [text]);
+  const times = useMemo(() => letterTimes(chars), [chars]);
   // Lettres affichées, pour une étape donnée (autre étape : on repart de zéro)
   const [typed, setTyped] = useState({ index, count: 0 });
   const count = typed.index === index ? typed.count : 0;
@@ -35,18 +58,23 @@ function useTypewriter(text, index) {
     if (instant || !chars.length) return undefined;
     const start = performance.now();
     let frame;
+    let n = 0;
     const tick = (now) => {
-      const n = Math.min(chars.length, Math.floor(((now - start) / 1000) * CHARS_PER_SECOND) + 1);
-      setTyped((t) => (t.index === index && t.count >= n ? t : { index, count: n }));
+      const reached = ((now - start) / 1000) * CHARS_PER_SECOND + 1;
+      while (n < chars.length && times[n] <= reached) n += 1;
+      const count = n;
+      setTyped((t) => (t.index === index && t.count >= count ? t : { index, count }));
       if (n < chars.length) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [chars, index, instant]);
+  }, [chars, times, index, instant]);
   const shownCount = instant ? chars.length : count;
+  // Lettres coupées au milieu d'un bloc de code : chaque moitié garde son code marqué
+  const shown = balanceCode(chars.slice(0, shownCount).join(''));
   return {
-    shown: chars.slice(0, shownCount).join(''),
-    rest: chars.slice(shownCount).join(''),
+    shown: shown.text,
+    rest: balanceCode(chars.slice(shownCount).join(''), shown.open).text,
     typing: shownCount < chars.length,
     finish: () => setTyped({ index, count: Infinity }),
   };
@@ -55,8 +83,14 @@ function useTypewriter(text, index) {
 // Volume des sons des messages, joués par-dessus l'ambiance
 const MESSAGE_SOUND_VOLUME = 0.8;
 
-/** Messages lus : sans le HRP, ni les commandes /fond… sans texte (elles s'appliquent en passant). */
-const readableMessages = (messages) => messages.filter((m) => !m.isHrp && !(m.effect && !m.content.trim() && !m.roll));
+/** Message qui n'a qu'un son (ni texte, ni image, ni jet) : son lancé en passant, sans étape de lecture. */
+const isSoundOnly = (m) => Boolean(m.soundPath) && !m.effect && !m.content.trim() && !m.imagePath && !m.roll;
+
+/**
+ * Messages lus : sans le HRP, ni les commandes /fond… sans texte (elles s'appliquent en passant),
+ * ni les messages qui n'ont qu'un son (lancé en passant).
+ */
+const readableMessages = (messages) => messages.filter((m) => !m.isHrp && !(m.effect && !m.content.trim() && !m.roll) && !isSoundOnly(m));
 
 /**
  * Étapes de lecture : chaque passage d'un message (dialogue, action, pensée…) est lu à part, et un passage trop long
@@ -139,12 +173,27 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
     else audio.pause();
   };
 
-  // Premier message : son lancé à l'ouverture (l'ouverture vient d'un clic, le navigateur l'autorise)
+  /**
+   * Sons des messages passés d'un coup (`passed`, dans l'ordre : messages sans étape — son seul, /fin-son —, puis le
+   * message qui arrive) : seul le dernier compte, un son (lancé) ou un /fin-son (son arrêté).
+   */
+  const applySounds = (passed) => {
+    let last = null;
+    for (const m of passed) {
+      if (m.effect === 'sound:stop') last = 'stop';
+      else if (m.soundPath && !m.effect) last = m;
+    }
+    if (last === 'stop') stopSfx();
+    else if (last) playFor(last);
+  };
+
+  // Ouverture : sons jusqu'au premier message lu (l'ouverture vient d'un clic, le navigateur l'autorise)
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    playFor(steps[0]?.message);
+    const first = steps[0]?.message;
+    applySounds(first ? messages.slice(0, messages.indexOf(first) + 1) : messages);
   });
 
   const go = (next) => {
@@ -154,11 +203,9 @@ export function MessageVisualNovel({ title, messages, effectsBefore, backdrop, a
     // Premier passage d'un message, en avançant (ou en recommençant depuis la fin) : revenir en arrière ne relance pas les sons
     const upcoming = steps[target];
     if (upcoming?.first && (target > index || ended)) {
-      // Commandes /fin-son passées depuis le message lu (les commandes sans texte ne sont pas des étapes), lui compris
+      // Messages passés depuis le message lu (sons seuls, /fin-son : sans étape), jusqu'à celui qui arrive compris
       const from = ended ? 0 : messages.indexOf(current) + 1;
-      const passed = messages.slice(from, messages.indexOf(upcoming.message) + 1);
-      if (passed.some((m) => m.effect === 'sound:stop')) stopSfx();
-      playFor(upcoming.message);
+      applySounds(messages.slice(from, messages.indexOf(upcoming.message) + 1));
     }
   };
 

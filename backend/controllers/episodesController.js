@@ -10,7 +10,9 @@ const { imageHandlers } = require("../utils/entityImages");
 const messages = require("../services/messages");
 
 const ROLES = EpisodeCharacter.getAttributes().role.values;
-const CHARACTER_ATTRIBUTES = ["id", "firstname", "name", "title", "avatar", "colors"];
+// Contenu d'un épisode : récit écrit en messages, ou scènes de roleplay rattachées
+const CONTENT_MODES = ["narrative", "scenes"];
+const CHARACTER_ATTRIBUTES =["id", "firstname", "name", "title", "avatar", "colors"];
 
 const includes = [
   { model: Story, as: "stories", attributes: ["id", "name", "colors"], through: { attributes: [] } },
@@ -26,7 +28,9 @@ function pickEpisodeFields(body) {
   const data = {};
   if (body.title !== undefined) data.title = typeof body.title === "string" ? body.title.trim() : body.title;
   if (body.order !== undefined) data.order = toId(body.order);
+  if (body.description !== undefined) data.description = body.description || null;
   if (body.backgroundColor !== undefined) data.backgroundColor = isHexColor(body.backgroundColor) ? body.backgroundColor.toLowerCase() : null;
+  if (body.contentMode !== undefined) data.contentMode = CONTENT_MODES.includes(body.contentMode) ? body.contentMode : null;
   return data;
 }
 

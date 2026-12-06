@@ -15,6 +15,7 @@ import styles from '@/components/messages/Messages.module.scss';
 import { plural, universePath } from '@/utils/universe';
 import page from '../Page.module.scss';
 import { usePageTitle } from '@/utils/usePageTitle';
+import { STORY_READING_LABELS, readingHref } from '@/components/stories/storyReading';
 
 /**
  * Lecture d'une scène (/roleplay/scenes/:sceneId), sans modification : titre, épisodes, messages et suppression
@@ -33,13 +34,10 @@ export default function RpScenePage() {
   const visualNovel = searchParams.get('vue') === 'vn';
   const storyId = Number(searchParams.get('histoire')) || null;
   const { data: neighbours } = useSceneNeighbours(sceneId, storyId);
-  // Lien vers une autre scène : même contexte (histoire), même vue (visual novel ou non)
-  const sceneHref = (id, { vn = visualNovel } = {}) => {
-    const params = new URLSearchParams();
-    if (neighbours?.story) params.set('histoire', neighbours.story.id);
-    if (vn) params.set('vue', 'vn');
-    const query = params.toString();
-    return `${universePath(universe, `roleplay/scenes/${id}`)}${query ? `?${query}` : ''}`;
+  // Lien vers la lecture voisine (scène, ou épisode à récit écrit dans une histoire) : même contexte, même vue
+  const sceneHref = (entry, { vn = visualNovel } = {}) => {
+    if (neighbours?.story) return readingHref(universe, neighbours.story.id, entry, { vn });
+    return `${universePath(universe, `roleplay/scenes/${entry.id}`)}${vn ? '?vue=vn' : ''}`;
   };
   const setVisualNovel = (on) =>
     setSearchParams((params) => {
@@ -152,8 +150,9 @@ export default function RpScenePage() {
           ambience={uploadUrl(place?.ambientSound || place?.themeSound)}
           charactersById={charactersById}
           soundOn={soundOn}
-          previous={neighbours?.previous && { href: sceneHref(neighbours.previous.id, { vn: true }), title: neighbours.previous.title }}
-          next={neighbours?.next && { href: sceneHref(neighbours.next.id, { vn: true }), title: neighbours.next.title }}
+          previous={neighbours?.previous && { href: sceneHref(neighbours.previous, { vn: true }), title: neighbours.previous.title }}
+          next={neighbours?.next && { href: sceneHref(neighbours.next, { vn: true }), title: neighbours.next.title }}
+          labels={neighbours?.story ? STORY_READING_LABELS : undefined}
           onClose={() => setVisualNovel(false)}
         />
       )}
@@ -166,7 +165,9 @@ export default function RpScenePage() {
 function SceneNav({ universe, neighbours, sceneHref }) {
   if (!neighbours || (!neighbours.previous && !neighbours.next)) return null;
   const { story, previous, next, position, total } = neighbours;
-  const detail = (s) => s.episode?.title;
+  // Épisode voisin (récit écrit) : son titre suffit ; scène : l'épisode qui la contient
+  const detail = (s) => (s.kind === 'episode' ? null : s.episode?.title);
+  const label = (s, side) => (s.kind === 'episode' ? `Épisode ${side === 'next' ? 'suivant' : 'précédent'}` : `Scène ${side === 'next' ? 'suivante' : 'précédente'}`);
   return (
     <nav className={styles.sceneNav} aria-label="Scènes précédente et suivante">
       <p className={styles.sceneNavContext}>
@@ -177,14 +178,14 @@ function SceneNav({ universe, neighbours, sceneHref }) {
         ) : (
           'Scènes de l’univers'
         )}
-        {` · scène ${position} / ${total}`}
+        {story ? ` · ${position} / ${total}` : ` · scène ${position} / ${total}`}
       </p>
       <div className={styles.sceneNavLinks}>
         {previous ? (
-          <Link to={sceneHref(previous.id)} className={styles.sceneNavLink}>
+          <Link to={sceneHref(previous)} className={styles.sceneNavLink}>
             <ChevronLeft aria-hidden />
             <span>
-              <span className={styles.sceneNavLabel}>Scène précédente</span>
+              <span className={styles.sceneNavLabel}>{label(previous, 'previous')}</span>
               <span className={styles.sceneNavTitle}>{previous.title}</span>
               {detail(previous) && <span className={styles.sceneNavDetail}>{detail(previous)}</span>}
             </span>
@@ -193,9 +194,9 @@ function SceneNav({ universe, neighbours, sceneHref }) {
           <span />
         )}
         {next && (
-          <Link to={sceneHref(next.id)} className={`${styles.sceneNavLink} ${styles.sceneNavNext}`}>
+          <Link to={sceneHref(next)} className={`${styles.sceneNavLink} ${styles.sceneNavNext}`}>
             <span>
-              <span className={styles.sceneNavLabel}>Scène suivante</span>
+              <span className={styles.sceneNavLabel}>{label(next, 'next')}</span>
               <span className={styles.sceneNavTitle}>{next.title}</span>
               {detail(next) && <span className={styles.sceneNavDetail}>{detail(next)}</span>}
             </span>

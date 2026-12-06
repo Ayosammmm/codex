@@ -27,12 +27,15 @@ export function CharacterRoleplaySection({ universe, character }) {
 /**
  * Fiche épisode : scènes de roleplay qui lui sont rattachées (le choix se fait dans l'édition de l'épisode).
  * `story` : histoire lue, transmise aux scènes pour proposer la suite dans cette histoire.
+ * `empty` : affiché (dans la section) quand aucune scène n'est liée ; sans lui, la section n'apparaît pas.
  */
-export function EpisodeScenesSection({ universe, episode, story }) {
-  const { data: scenes = [] } = useEpisodeScenes(episode.id);
+export function EpisodeScenesSection({ universe, episode, story, empty }) {
+  const { data: scenes = [], isPending } = useEpisodeScenes(episode.id);
   const { data: places = [] } = useEntityList('places', universe.id, { enabled: scenes.length > 0 });
   const { data: characters = [] } = useEntityList('characters', universe.id, { enabled: scenes.length > 0 });
-  if (!scenes.length) return null;
+  if (!scenes.length) {
+    return empty && !isPending ? <SheetSection id="roleplay" title="Scènes de roleplay">{empty}</SheetSection> : null;
+  }
   const placesById = new Map(places.map((p) => [p.id, p]));
   const charactersById = new Map(characters.map((c) => [c.id, c]));
 

@@ -15,7 +15,18 @@ const Episode = sequelize.define('Episode', {
     type: DataTypes.STRING,
     allowNull: false,
   },
+  // Présentation de l'épisode (HTML de l'éditeur de texte riche), affichée en tête de sa fiche
+  description: {
+    type: DataTypes.TEXT,
+    allowNull: true,
+  },
   // Le récit de l'épisode s'écrit en messages (models/Message.js, `episodeId`)
+  // Contenu de l'épisode, l'un ou l'autre : 'narrative' (récit écrit en messages) ou 'scenes' (scènes de roleplay
+  // rattachées, rp_scene_episodes) ; null : épisode d'avant ce choix (l'un et l'autre s'affichent)
+  contentMode: {
+    type: DataTypes.STRING(16),
+    allowNull: true,
+  },
   // Fond propre à l'épisode (image, ou couleur) ; sans fond, l'épisode prend celui de son histoire
   background: {
     type: DataTypes.STRING,

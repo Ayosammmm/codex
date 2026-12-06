@@ -6,8 +6,9 @@ import { compressionNotice, isImageFile, prepareImage } from '@/components/ui/co
 import { CharacterAvatar } from '@/components/characters/CharacterAvatar';
 import { characterName } from '@/config/characters';
 import { cx } from '@/components/ui/cx';
+import { isHexColor } from '@/theme/color';
 import { universePath } from '@/utils/universe';
-import { BOLD_CLOSE, BOLD_OPEN, formatRpDate, frenchSpacing, parseRp, shoutLevel, stripHeadingMarks } from './markup';
+import { BOLD_CLOSE, BOLD_OPEN, CODE_OPEN, CODE_CLOSE, formatRpDate, frenchSpacing, parseRp, shoutLevel, stripHeadingMarks } from './markup';
 import { useAutoGrow } from './autoGrow';
 import { messageSpeakers } from './unknownSpeakers';
 import { MessageImage } from './MessageImage';
@@ -22,20 +23,40 @@ import { MessageEffect } from './MessageEffect';
 import styles from './Messages.module.scss';
 
 const BOLD_SPLIT = new RegExp(`([${BOLD_OPEN}${BOLD_CLOSE}])`);
+const CODE_SPLIT = new RegExp(`${CODE_OPEN}([^${CODE_CLOSE}]*)(?:${CODE_CLOSE}|$)`);
 
-/** Texte d'un passage, avec ses parties en gras (**…**, marquées par parseRp) et l'espace insécable devant ? et ! */
-export function MessageText({ text: raw }) {
-  const text = frenchSpacing(stripHeadingMarks(raw));
-  if (!text.includes(BOLD_OPEN) && !text.includes(BOLD_CLOSE)) return text;
-  let bold = false;
+/**
+ * Texte hors code : parties en gras et espace insécable devant ? et !
+ * `state.bold` : gras en cours, gardé d'un morceau à l'autre (un gras peut entourer du code).
+ */
+function formatText(raw, key, state) {
+  const text = frenchSpacing(stripHeadingMarks(raw)).replaceAll(CODE_CLOSE, '');
+  if (!text.includes(BOLD_OPEN) && !text.includes(BOLD_CLOSE)) return state.bold ? <strong key={key}>{text}</strong> : <Fragment key={key}>{text}</Fragment>;
   return text.split(BOLD_SPLIT).map((part, i) => {
     if (part === BOLD_OPEN || part === BOLD_CLOSE) {
-      bold = part === BOLD_OPEN;
+      state.bold = part === BOLD_OPEN;
       return null;
     }
     if (!part) return null;
-    return bold ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>;
+    return state.bold ? <strong key={`${key}-${i}`}>{part}</strong> : <Fragment key={`${key}-${i}`}>{part}</Fragment>;
   });
+}
+
+/**
+ * Texte d'un passage, avec ses parties en gras (**…**, marquées par parseRp), son code (```…```, tel quel :
+ * en bloc s'il fait plusieurs lignes) et l'espace insécable devant ? et !
+ */
+export function MessageText({ text }) {
+  const state = { bold: false };
+  if (!text.includes(CODE_OPEN)) return formatText(text, 't', state);
+  // split avec un groupe : [texte, code, texte, code, …, texte]
+  return text.split(CODE_SPLIT).map((part, i) =>
+    i % 2 ? (
+      <code key={i} className={cx(styles.code, part.includes('\n') && styles.codeBlock)}>{part}</code>
+    ) : (
+      part && formatText(part, i, state)
+    ),
+  );
 }
 
 /**
@@ -44,13 +65,14 @@ export function MessageText({ text: raw }) {
  * `plain` : type du texte sans balise ('dialogue' pour un personnage, 'narration' par défaut).
  * Une bulle avec des « ! » est hérissée de piques, plus ou moins selon leur nombre.
  * Les liens de GIF Tenor / Klipy sont affichés comme GIF sous le texte (voir gifs.js).
+ * `tint` : couleur (#rrggbb) du personnage qui parle, qui teinte ses bulles (dialogue, pensée, chuchotement).
  */
-export function MessageContent({ content, hideHrp = false, plain = 'narration' }) {
+export function MessageContent({ content, hideHrp = false, plain = 'narration', tint }) {
   // GIF Tenor / Klipy : liens retirés du texte, affichés à la fin
   const { text, gifs } = extractGifs(content);
   const segments = parseRp(text, { plain }).filter((s) => !(hideHrp && s.type === 'hrp'));
   return (
-    <div className={styles.content}>
+    <div className={cx(styles.content, tint && styles.tinted)} style={tint ? { '--bubble-tint': tint } : undefined}>
       {segments.map((s, i) => {
         const level = shoutLevel(s);
         // 2 « ! » et plus : bulle de cri (contour SVG à piques)
@@ -75,6 +97,9 @@ export function MessageContent({ content, hideHrp = false, plain = 'narration' }
     </div>
   );
 }
+
+/** Couleur des bulles d'un message : couleur principale du premier personnage qui en a une (comme en visual novel). */
+const speakerTint = (speakers) => speakers.find((c) => isHexColor(c.colors?.primary))?.colors.primary;
 
 const shortTime = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
@@ -348,7 +373,9 @@ export function Message({ universe, message, charactersById, before, after, hide
             </div>
           ) : (
             <>
-              {message.content && <MessageContent content={message.content} hideHrp={hideHrp} plain={speakers.length ? 'dialogue' : 'narration'} />}
+              {message.content && (
+                <MessageContent content={message.content} hideHrp={hideHrp} plain={speakers.length ? 'dialogue' : 'narration'} tint={speakerTint(speakers)} />
+              )}
               {/* Suite d'un message (sans en-tête) : date de modification sous le texte */}
               {compact && edited && (
                 <time className={styles.editedNote} dateTime={message.updatedAt}>

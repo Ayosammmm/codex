@@ -26,6 +26,8 @@ export const roleplayApi = {
   scene: (id) => request(`/roleplay/scenes/${id}`),
   /** Scènes précédente et suivante (dans l'ordre de l'histoire `storyId` si la scène en fait partie, sinon chronologique). */
   sceneNeighbours: (id, storyId) => request(`/roleplay/scenes/${id}/neighbours${storyId ? `?story=${storyId}` : ''}`),
+  /** Ordre de lecture d'une histoire : { story, entries: [{ kind: 'scene', sceneId | kind: 'episode', episodeId, title, episode }] }. */
+  storyReading: (storyId) => request(`/roleplay/stories/${storyId}/reading`),
   createScene: (data) => request('/roleplay/scenes', { method: 'POST', body: data }),
   updateScene: (id, data) => request(`/roleplay/scenes/${id}`, { method: 'PUT', body: data }),
   deleteScene: (id) => request(`/roleplay/scenes/${id}`, { method: 'DELETE' }),
@@ -40,7 +42,12 @@ export const roleplayKeys = {
   character: (characterId) => ['roleplay', 'character', Number(characterId)],
   episode: (episodeId) => ['roleplay', 'episode', Number(episodeId)],
   scene: (id) => ['roleplay', 'scene', Number(id)],
+  story: (storyId) => ['roleplay', 'story', Number(storyId)],
 };
+
+/** Ordre de lecture d'une histoire (scènes et épisodes à récit écrit), relu à chaque ouverture de page. */
+export const useStoryReading = (storyId, { enabled = true } = {}) =>
+  useQuery({ queryKey: roleplayKeys.story(storyId), queryFn: () => roleplayApi.storyReading(storyId), enabled: enabled && Number(storyId) > 0, staleTime: 0 });
 
 export const useRoleplayOverview = (universeId, { enabled = true } = {}) =>
   useQuery({ queryKey: roleplayKeys.overview(universeId), queryFn: () => roleplayApi.overview(universeId), enabled: enabled && Boolean(universeId) });

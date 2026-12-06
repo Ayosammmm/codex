@@ -43,6 +43,21 @@
   min-width: 0;
 }
 
+// Scènes d'un épisode (EpisodeScenesField) : titre, et lieu en dessous
+.sceneTitle {
+  display: block;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scenePlace {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--fg-subtle);
+}
+
 .tools {
   display: flex;
   flex-shrink: 0;

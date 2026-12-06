@@ -171,6 +171,7 @@ async function serializeScenes(scenes) {
       title: s.title,
       description: s.description,
       createdBy: s.createdBy,
+      createdAt: s.createdAt,
       messageCount: Number(stat?.count || 0),
       firstAt: stat?.firstAt || null,
       lastAt: stat?.lastAt || null,
@@ -398,27 +399,50 @@ exports.characterActivity = handle('characterActivity', async (req, res) => {
   res.json({ scenes: await serializeScenes(scenes) });
 });
 
-/** Scènes rattachées à un épisode. */
+/**
+ * Ids des scènes de liens d'un même épisode, dans l'ordre de l'épisode : position choisie, puis (liens sans
+ * position, d'avant ce choix) ordre chronologique.
+ */
+async function orderedSceneIds(links) {
+  const compare = await chronological(links.map((l) => l.sceneId));
+  return [...links]
+    .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || compare(a.sceneId, b.sceneId))
+    .map((l) => l.sceneId);
+}
+
+/** Scènes d'un épisode, sérialisées, dans l'ordre de l'épisode. */
+async function serializeEpisodeScenes(episodeId) {
+  const links = await RpSceneEpisode.findAll({ where: { episodeId }, raw: true });
+  if (!links.length) return [];
+  const ids = await orderedSceneIds(links);
+  const scenes = await RpScene.findAll({ where: { id: ids } });
+  return serializeScenes(ids.map((id) => scenes.find((s) => s.id === id)));
+}
+
+/** Scènes rattachées à un épisode, dans l'ordre de l'épisode. */
 exports.episodeScenes = handle('episodeScenes', async (req, res) => {
-  const links = await RpSceneEpisode.findAll({ where: { episodeId: toId(req.params.episodeId) }, raw: true });
-  const scenes = links.length ? await RpScene.findAll({ where: { id: links.map((l) => l.sceneId) }, order: [['id', 'ASC']] }) : [];
-  res.json(await serializeScenes(scenes));
+  res.json(await serializeEpisodeScenes(toId(req.params.episodeId)));
 });
 
-/** Remplace les scènes rattachées à un épisode : { sceneIds } (scènes de l'univers de l'épisode uniquement). */
+/**
+ * Remplace les scènes rattachées à un épisode : { sceneIds } (scènes de l'univers de l'épisode uniquement),
+ * dans l'ordre voulu pour l'épisode.
+ */
 exports.setEpisodeScenes = handle('setEpisodeScenes', async (req, res) => {
   const episode = await Episode.findByPk(toId(req.params.episodeId), { attributes: ['id', 'universe_id'] });
   if (!episode) throw httpError(404, 'Épisode non trouvé');
-  const wanted = toIds(req.body?.sceneIds);
-  const scenes = wanted.length
-    ? await RpScene.findAll({ where: { id: wanted, universe_id: episode.universe_id }, attributes: ['id'] })
-    : [];
+  const wanted = [...new Set(toIds(req.body?.sceneIds))];
+  const allowed = wanted.length
+    ? new Set((await RpScene.findAll({ where: { id: wanted, universe_id: episode.universe_id }, attributes: ['id'], raw: true })).map((s) => s.id))
+    : new Set();
+  const sceneIds = wanted.filter((id) => allowed.has(id));
   await sequelize.transaction(async (transaction) => {
     await RpSceneEpisode.destroy({ where: { episodeId: episode.id }, transaction });
-    if (scenes.length) await RpSceneEpisode.bulkCreate(scenes.map((s) => ({ sceneId: s.id, episodeId: episode.id })), { transaction });
+    if (sceneIds.length) {
+      await RpSceneEpisode.bulkCreate(sceneIds.map((sceneId, position) => ({ sceneId, episodeId: episode.id, position })), { transaction });
+    }
   });
-  const linked = scenes.length ? await RpScene.findAll({ where: { id: scenes.map((s) => s.id) }, order: [['id', 'ASC']] }) : [];
-  res.json(await serializeScenes(linked));
+  res.json(await serializeEpisodeScenes(episode.id));
 });
 
 // ---------------------------------------------------------------------------
@@ -445,28 +469,69 @@ async function chronological(sceneIds) {
   return (a, b) => (first.get(a) ?? Infinity) - (first.get(b) ?? Infinity) || a - b;
 }
 
-/** Scènes d'une histoire dans l'ordre de lecture : [{ sceneId, episode: { id, title } }] (une scène n'y est qu'une fois). */
+/** Histoire de l'univers, avec ses épisodes (de quoi établir l'ordre de lecture), ou null. */
+const findStory = (storyId) =>
+  Story.findByPk(storyId, {
+    attributes: ['id', 'name', 'universe_id'],
+    include: [{ model: Episode, as: 'episodes', attributes: ['id', 'title', 'order', 'contentMode'], through: { attributes: [] } }],
+  });
+
+/**
+ * Ordre de lecture d'une histoire, épisode après épisode : les scènes de roleplay d'un épisode fait de scènes, ou
+ * l'épisode lui-même s'il est raconté par un récit écrit (avec au moins un message hors HRP).
+ * [{ kind: 'scene', sceneId, title, episode: { id, title } } | { kind: 'episode', episodeId, title, episode }]
+ * Une scène n'y est qu'une fois (dans le premier épisode qui la contient). Épisode d'avant le choix du contenu
+ * (`contentMode` null) : son récit, puis ses scènes.
+ */
 async function storyReadingOrder(story) {
   const episodes = [...story.episodes].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.id - b.id);
-  const links = episodes.length ? await RpSceneEpisode.findAll({ where: { episodeId: episodes.map((e) => e.id) }, raw: true }) : [];
-  const compare = await chronological([...new Set(links.map((l) => l.sceneId))]);
+  const episodeIds = episodes.map((e) => e.id);
+  const links = episodes.length ? await RpSceneEpisode.findAll({ where: { episodeId: episodeIds }, raw: true }) : [];
+  const sceneIds = [...new Set(links.map((l) => l.sceneId))];
+  const compare = await chronological(sceneIds);
+  const titles = new Map(
+    (sceneIds.length ? await RpScene.findAll({ where: { id: sceneIds }, attributes: ['id', 'title'], raw: true }) : []).map((s) => [s.id, s.title]),
+  );
+  // Épisodes dont le récit a de quoi se lire
+  const written = new Set(
+    (episodes.length
+      ? await RpMessage.findAll({ attributes: ['episodeId'], where: { episodeId: episodeIds, isHrp: false }, group: ['episodeId'], raw: true })
+      : []
+    ).map((r) => r.episodeId),
+  );
   const seen = new Set();
   const list = [];
   for (const episode of episodes) {
-    const ids = links.filter((l) => l.episodeId === episode.id).map((l) => l.sceneId).sort(compare);
+    const ref = { id: episode.id, title: episode.title };
+    const mode = episode.contentMode;
+    if (mode !== 'scenes' && written.has(episode.id)) list.push({ kind: 'episode', episodeId: episode.id, title: episode.title, episode: ref });
+    if (mode === 'narrative') continue;
+    // Dans un épisode : l'ordre choisi pour ses scènes, sinon l'ordre chronologique
+    const ids = links
+      .filter((l) => l.episodeId === episode.id)
+      .sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || compare(a.sceneId, b.sceneId))
+      .map((l) => l.sceneId);
     for (const sceneId of ids) {
       if (seen.has(sceneId)) continue;
       seen.add(sceneId);
-      list.push({ sceneId, episode: { id: episode.id, title: episode.title } });
+      list.push({ kind: 'scene', sceneId, title: titles.get(sceneId), episode: ref });
     }
   }
   return list;
 }
 
+/** Ordre de lecture d'une histoire (voir storyReadingOrder) : { story: { id, name }, entries }. */
+exports.storyReading = handle('storyReading', async (req, res) => {
+  const story = await findStory(toId(req.params.storyId));
+  if (!story) throw httpError(404, 'Histoire non trouvée');
+  res.json({ story: { id: story.id, name: story.name }, entries: await storyReadingOrder(story) });
+});
+
 /**
- * Scènes précédente et suivante (?story=<id> : dans l'ordre de cette histoire, si la scène en fait partie ;
- * sinon dans l'ordre chronologique des scènes de l'univers) :
- * { story: { id, name } | null, position, total, previous, next } (previous / next : { id, title, placeId, episode? } ou null).
+ * Lectures précédente et suivante d'une scène (?story=<id> : dans l'ordre de lecture de cette histoire, si la scène
+ * en fait partie — scènes et épisodes à récit écrit ; sinon dans l'ordre chronologique des scènes de l'univers) :
+ * { story: { id, name } | null, position, total, previous, next }
+ * (previous / next : { kind: 'scene' | 'episode', id, title, episode? } ou null).
  */
 exports.sceneNeighbours = handle('sceneNeighbours', async (req, res) => {
   const scene = await RpScene.findByPk(toId(req.params.id), { attributes: ['id', 'universe_id'] });
@@ -476,31 +541,25 @@ exports.sceneNeighbours = handle('sceneNeighbours', async (req, res) => {
   let story = null;
   const storyId = toId(req.query.story);
   if (storyId) {
-    const found = await Story.findByPk(storyId, {
-      attributes: ['id', 'name', 'universe_id'],
-      include: [{ model: Episode, as: 'episodes', attributes: ['id', 'title', 'order'], through: { attributes: [] } }],
-    });
+    const found = await findStory(storyId);
     if (found && found.universe_id === scene.universe_id) {
       const order = await storyReadingOrder(found);
-      if (order.some((s) => s.sceneId === scene.id)) {
+      if (order.some((s) => s.kind === 'scene' && s.sceneId === scene.id)) {
         list = order;
         story = { id: found.id, name: found.name };
       }
     }
   }
   if (!list) {
-    const ids = (await RpScene.findAll({ where: { universe_id: scene.universe_id }, attributes: ['id'], raw: true })).map((s) => s.id);
-    const compare = await chronological(ids);
-    list = ids.sort(compare).map((sceneId) => ({ sceneId }));
+    const rows = await RpScene.findAll({ where: { universe_id: scene.universe_id }, attributes: ['id', 'title'], raw: true });
+    const compare = await chronological(rows.map((s) => s.id));
+    list = rows.sort((a, b) => compare(a.id, b.id)).map((s) => ({ kind: 'scene', sceneId: s.id, title: s.title }));
   }
 
-  const i = list.findIndex((s) => s.sceneId === scene.id);
+  const i = list.findIndex((s) => s.kind === 'scene' && s.sceneId === scene.id);
   const around = [list[i - 1], list[i + 1]];
-  const rows = await RpScene.findAll({ where: { id: around.filter(Boolean).map((s) => s.sceneId) }, attributes: ['id', 'title', 'placeId'], raw: true });
-  const describe = (entry) => {
-    const row = entry && rows.find((r) => r.id === entry.sceneId);
-    return row ? { ...row, episode: entry.episode || null } : null;
-  };
+  const describe = (entry) =>
+    entry ? { kind: entry.kind, id: entry.kind === 'scene' ? entry.sceneId : entry.episodeId, title: entry.title, episode: entry.episode || null } : null;
   res.json({ story, position: i + 1, total: list.length, previous: describe(around[0]), next: describe(around[1]) });
 });
 
@@ -513,8 +572,25 @@ async function setEpisodes(scene, episodeIds, transaction) {
   const episodes = episodeIds.length
     ? await Episode.findAll({ where: { id: episodeIds, universe_id: scene.universe_id }, attributes: ['id'], transaction })
     : [];
-  await RpSceneEpisode.destroy({ where: { sceneId: scene.id }, transaction });
-  if (episodes.length) await RpSceneEpisode.bulkCreate(episodes.map((e) => ({ sceneId: scene.id, episodeId: e.id })), { transaction });
+  const kept = episodes.map((e) => e.id);
+  // Liens conservés : gardent leur place dans l'épisode
+  await RpSceneEpisode.destroy({ where: { sceneId: scene.id, ...(kept.length && { episodeId: { [Op.notIn]: kept } }) }, transaction });
+  const existing = new Set((await RpSceneEpisode.findAll({ where: { sceneId: scene.id }, attributes: ['episodeId'], raw: true, transaction })).map((l) => l.episodeId));
+  const added = kept.filter((id) => !existing.has(id));
+  if (!added.length) return;
+  // Nouveaux liens : à la fin de l'épisode si ses scènes ont un ordre choisi (sinon ordre chronologique)
+  const last = await RpSceneEpisode.findAll({
+    attributes: ['episodeId', [fn('MAX', col('position')), 'last']],
+    where: { episodeId: added },
+    group: ['episodeId'],
+    raw: true,
+    transaction,
+  });
+  const lastOf = new Map(last.map((r) => [r.episodeId, r.last]));
+  await RpSceneEpisode.bulkCreate(
+    added.map((episodeId) => ({ sceneId: scene.id, episodeId, position: lastOf.get(episodeId) == null ? null : Number(lastOf.get(episodeId)) + 1 })),
+    { transaction },
+  );
 }
 
 const cleanTitle = (title) => {

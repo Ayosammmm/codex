@@ -18,6 +18,7 @@ import { universePath } from '@/utils/universe';
 import sheet from '@/components/entity/SheetSection.module.scss';
 import { cx } from '@/components/ui/cx';
 import styles from './EpisodeNarrative.module.scss';
+import { STORY_READING_LABELS, readingHref, readingTarget, useStoryReadingEntries } from './storyReading';
 
 /*
  * Récit d'un épisode, en messages (système commun avec le roleplay : components/messages, api/messages.js).
@@ -52,8 +53,10 @@ function MessageList({ universe, messages, charactersById, hideHrp, manage }) {
  * Fiche épisode : le récit en messages, avec la lecture en visual novel (`?vue=vn`), qui enchaîne sur les épisodes
  * voisins de l'histoire. `episodes` : épisodes de l'histoire dans l'ordre. Rien si le récit n'a aucun message.
  */
-export function EpisodeNarrative({ universe, story, episode, episodes, soundOn, children }) {
+export function EpisodeNarrative({ universe, story, episode, episodes, soundOn, roleplayOn = false, children }) {
   const { data, isPending } = useEpisodeMessages(episode.id);
+  // Suite de la lecture : ordre de lecture de l'histoire (scènes et épisodes à récit écrit)
+  const reading = useStoryReadingEntries(story.id, { roleplay: roleplayOn });
   const { charactersById } = useCharactersById(universe.id);
   const [hideHrp, setHideHrp] = useState(true);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -70,8 +73,17 @@ export function EpisodeNarrative({ universe, story, episode, episodes, soundOn, 
   if (isPending) return <Spinner label="Chargement du récit…" />;
   if (!messages.length) return children ?? null;
 
+  // Lectures voisines : dans l'ordre de lecture de l'histoire (une scène peut précéder ou suivre l'épisode) ;
+  // tant qu'il charge, ou si l'épisode n'y est pas, les épisodes voisins
+  const readingIndex = reading ? reading.findIndex((e) => e.kind === 'episode' && e.episodeId === episode.id) : -1;
   const index = episodes.findIndex((e) => e.id === episode.id);
   const neighbour = (e) => e && { href: `${universePath(universe, `histoires/${story.id}/episodes/${e.id}`)}?vue=vn`, title: e.title };
+  const fromReading = (entry) => {
+    const target = readingTarget(entry);
+    return target && { href: readingHref(universe, story.id, target), title: target.title };
+  };
+  const previous = readingIndex >= 0 ? fromReading(reading[readingIndex - 1]) : index > 0 ? neighbour(episodes[index - 1]) : null;
+  const next = readingIndex >= 0 ? fromReading(reading[readingIndex + 1]) : index >= 0 ? neighbour(episodes[index + 1]) : null;
   const backdrop = episodeBackdrop(episode, story);
 
   return (
@@ -103,9 +115,9 @@ export function EpisodeNarrative({ universe, story, episode, episodes, soundOn, 
           ambience={null}
           charactersById={charactersById}
           soundOn={soundOn}
-          previous={index > 0 ? neighbour(episodes[index - 1]) : null}
-          next={index >= 0 ? neighbour(episodes[index + 1]) : null}
-          labels={EPISODE_LABELS}
+          previous={previous}
+          next={next}
+          labels={readingIndex >= 0 ? { ...EPISODE_LABELS, ...STORY_READING_LABELS } : EPISODE_LABELS}
           onClose={() => setVisualNovel(false)}
         />
       )}

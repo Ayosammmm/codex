@@ -22,7 +22,19 @@ export const episodeCount = (s) => s.episodes?.length || 0;
 /** Période d'une histoire : « Début → Fin », l'un ou l'autre, ou null. */
 export const storyPeriod = (s) => [s?.startDate, s?.endDate].filter(Boolean).join(' → ') || null;
 /** Épisodes d'une histoire dans l'ordre. */
-export const sortedEpisodes = (s) => [...(s?.episodes || [])].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.id - b.id);
+/** Contenus possibles d'un épisode : l'un ou l'autre. */
+export const EPISODE_CONTENT_MODES = [
+  { value: 'narrative', label: 'Récit écrit' },
+  { value: 'scenes', label: 'Scènes du roleplay' },
+];
+
+/**
+ * Contenu affiché d'un épisode : 'narrative', 'scenes', ou null (épisode d'avant ce choix : l'un et l'autre).
+ * Sans le module Roleplay, toujours le récit.
+ */
+export const episodeContentMode = (episode, { roleplay }) => (!roleplay ? 'narrative' : episode?.contentMode ?? null);
+
+export const sortedEpisodes =(s) => [...(s?.episodes || [])].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.id - b.id);
 
 /**
  * Personnages d'une histoire (tous ses épisodes), sans doublon : rôle le plus important tenu
