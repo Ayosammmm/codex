@@ -1670,6 +1670,16 @@ $inner: calc(100% - #{$d});
   padding: space(2) space(4);
   background: linear-gradient(color-mix(in oklab, var(--surface) 80%, transparent), transparent);
   cursor: default;
+
+  // Téléphone : barre resserrée, libellés du son masqués (les boutons restent)
+  @media (max-width: 639.98px) {
+    gap: space(1.5);
+    padding: space(1.5) space(2);
+
+    .vnSfxName {
+      display: none;
+    }
+  }
 }
 
 .vnTitle {
@@ -1719,12 +1729,13 @@ $inner: calc(100% - #{$d});
   z-index: 1;
   display: flex;
   justify-content: center;
-  gap: space(4);
+  gap: clamp(space(2), 2vw, space(4));
   pointer-events: none;
 }
 
 .vnSprite {
-  width: clamp(8rem, 22vw, 17rem);
+  // Limité aussi par la hauteur : en paysage sur téléphone, le personnage tient au-dessus de la boîte
+  width: clamp(5rem, min(22vw, 28dvh), 17rem);
   height: auto;
   aspect-ratio: 3 / 4;
   border-radius: var(--r);
@@ -1752,7 +1763,7 @@ $inner: calc(100% - #{$d});
   video {
     display: block;
     max-width: 100%;
-    max-height: 48vh;
+    max-height: 48dvh;
     border: var(--border-w) solid var(--border);
     border-radius: var(--r);
     box-shadow: var(--elev-lg);
@@ -1761,7 +1772,7 @@ $inner: calc(100% - #{$d});
 
   // Lecteur Tenor (iframe) : carré, plus grand que dans le fil
   iframe {
-    width: min(48vh, 92vw);
+    width: min(48dvh, 92vw);
     border: var(--border-w) solid var(--border);
     box-shadow: var(--elev-lg);
   }
@@ -1789,6 +1800,14 @@ $inner: calc(100% - #{$d});
 
   @include up(lg) {
     font-size: 1rem;
+  }
+
+  // Téléphone en portrait : boîte presque pleine largeur, marges intérieures réduites
+  @media (max-width: 639.98px) {
+    bottom: space(3);
+    width: calc(100% - 1rem);
+    min-height: 7rem;
+    padding: space(4) space(4) space(10);
   }
 }
 
@@ -1892,6 +1911,47 @@ $inner: calc(100% - #{$d});
   svg {
     width: 20px;
     height: 20px;
+  }
+}
+
+// Téléphone en paysage (écran bas) : tout est compacté pour que personnages, image et boîte tiennent ensemble ;
+// les boutons ← → passent à droite de la boîte au lieu d'en dessous
+@media (max-height: 500px) and (orientation: landscape) {
+  .vnTop {
+    padding-block: space(1);
+  }
+
+  .vnSprites {
+    bottom: 6rem;
+  }
+
+  .vnImage {
+    top: 2.75rem;
+
+    img,
+    video {
+      max-height: 40dvh;
+    }
+
+    iframe {
+      width: 40dvh;
+    }
+  }
+
+  .vnBox {
+    bottom: space(2);
+    min-height: 5rem;
+    padding: space(4) space(22) space(3) space(4);
+  }
+
+  .vnNav {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+
+  .vnEnd {
+    padding: space(4);
   }
 }
 
